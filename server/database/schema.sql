@@ -18,9 +18,12 @@ CREATE TABLE IF NOT EXISTS users (
 );
 
 -- Laporan (patrol report) table
+-- user_id ON DELETE SET NULL preserves patrol evidence & petugas_nama even if user account is deleted
 CREATE TABLE IF NOT EXISTS laporan (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  user_id INTEGER NOT NULL,
+  user_id INTEGER,
+  petugas_nama TEXT,
+  petugas_username TEXT,
   koridor TEXT NOT NULL,
   shift TEXT NOT NULL,
   jam_shift TEXT,
@@ -34,9 +37,13 @@ CREATE TABLE IF NOT EXISTS laporan (
   gps_lng REAL,
   gps_akurasi INTEGER,
   gps_dilewati INTEGER DEFAULT 0,
+  tindak_lanjut_status TEXT DEFAULT 'belum',
+  tindak_lanjut_catatan TEXT,
+  tindak_lanjut_oleh TEXT,
+  tindak_lanjut_at DATETIME,
   waktu_patroli DATETIME DEFAULT CURRENT_TIMESTAMP,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (user_id) REFERENCES users(id)
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
 );
 
 -- Foto (photo) for laporan
@@ -54,13 +61,21 @@ CREATE TABLE IF NOT EXISTS foto_laporan (
 CREATE TABLE IF NOT EXISTS audit_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER,
+  actor_username TEXT,
   action TEXT NOT NULL,
   target_table TEXT,
   target_id INTEGER,
   detail TEXT, -- JSON
   ip_address TEXT,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (user_id) REFERENCES users(id)
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+);
+
+-- System settings & Role Permissions
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
 -- Indexes for performance

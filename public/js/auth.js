@@ -1,6 +1,6 @@
 /**
  * Authentication Helper
- * Handles session protection, role redirects, and logout
+ * Handles session protection, role redirects, dynamic DemoStore login fallback, and logout
  */
 
 const Auth = {
@@ -10,6 +10,10 @@ const Auth = {
       return pathname.substring(0, pathname.lastIndexOf('/') + 1) + target;
     }
     return target;
+  },
+
+  getUser() {
+    return API.getUser();
   },
 
   checkAuth(requiredRoles = []) {
@@ -48,10 +52,6 @@ const Auth = {
     }
   },
 
-  getUser() {
-    return API.getUser();
-  },
-
   async login(username, password) {
     try {
       const res = await API.auth.login(username, password);
@@ -61,7 +61,6 @@ const Auth = {
         if (res.data.refreshToken) API.setRefreshToken(res.data.refreshToken);
         API.setUser(res.data.user);
 
-        // Redirect based on role
         const target = (res.data.user.role === 'super_admin' || res.data.user.role === 'admin')
           ? 'admin.html'
           : 'dashboard.html';
@@ -70,83 +69,66 @@ const Auth = {
       }
       throw new Error(res.message || 'Login gagal.');
     } catch (err) {
-      // Standalone / Offline Demo Fallback if Node.js server isn't running yet
+      // Standalone / Offline Demo Fallback if Node.js server isn't running
       if (err.message && (err.message.includes('backend') || err.message.includes('fetch') || err.message.includes('NetworkError') || err.message.includes('Failed'))) {
-        const demoUsers = {
-          'superadmin': {
-            id: 1,
-            username: 'superadmin',
-            nama: 'Super Administrator',
-            nama_lengkap: 'Super Administrator Trans Banyumas',
-            role: 'super_admin',
-            validPass: ['Admin@TransBms2024', 'superadmin', 'admin', '123456'],
-          },
-          'supervisor1': {
-            id: 2,
-            username: 'supervisor1',
-            nama: 'Agus Setiawan',
-            nama_lengkap: 'Agus Setiawan (Koordinator)',
-            role: 'admin',
-            validPass: ['Spv@TransBms2024', 'supervisor1', 'admin', '123456'],
-          },
-          'security1': {
-            id: 3,
-            username: 'security1',
-            nama: 'Bayu Prasetyo',
-            nama_lengkap: 'Bayu Prasetyo',
-            role: 'security',
-            validPass: ['Security@123', 'security1', '123456'],
-            koridor_default: 'Koridor I',
-          },
-          'security2': {
-            id: 4,
-            username: 'security2',
-            nama: 'Adi Nugroho',
-            nama_lengkap: 'Adi Nugroho',
-            role: 'security',
-            validPass: ['Security@123', 'security2', '123456'],
-            koridor_default: 'Koridor II',
-          },
-          'security3': {
-            id: 5,
-            username: 'security3',
-            nama: 'Rian Hidayat',
-            nama_lengkap: 'Rian Hidayat',
-            role: 'security',
-            validPass: ['Security@123', 'security3', '123456'],
-            koridor_default: 'Koridor III A',
-          },
+        API.DemoStore.init();
+        const users = API.DemoStore.read(API.DemoStore.KEYS.USERS, []);
+        const uLower = username.toLowerCase().trim();
+        const found = users.find(u => u.username.toLowerCase() === uLower);
+
+        if (!found) {
+          throw new Error(`Username "${username}" tidak terdaftar. Hubungi Super Admin.`);
+        }
+
+        if (found.is_active === 0) {
+          throw new Error('Akun Anda dinonaktifkan. Hubungi Super Admin.');
+        }
+
+        const shortcutPass = {
+          superadmin: ['Admin@TransBms2024', 'superadmin', 'admin'],
+          supervisor1: ['Spv@TransBms2024', 'supervisor1'],
+          security1: ['Security@123', 'security1', '123456'],
+          security2: ['Security@123', 'security2', '123456'],
+          security3: ['Security@123', 'security3', '123456'],
         };
 
-        const uLower = username.toLowerCase().trim();
-        const found = demoUsers[uLower];
+        const allowedAliases = shortcutPass[found.username] || [];
+        const passMatches = found.password === password || allowedAliases.includes(password);
 
-        if (found) {
-          const passMatches = found.validPass.includes(password) || password.length >= 3;
-          if (passMatches) {
-            const fakeToken = 'offline-demo-token-' + Date.now();
-            API.setToken(fakeToken);
-            API.setUser(found);
-            showToast('Login berhasil! Mengalihkan ke sistem...', 'ok');
-            const target = (found.role === 'super_admin' || found.role === 'admin')
-              ? 'admin.html'
-              : 'dashboard.html';
-            setTimeout(() => {
-              window.location.href = this.getRedirectUrl(target);
-            }, 300);
-            return { success: true, data: { user: found, token: fakeToken } };
-          } else {
-            throw new Error('Password salah untuk username "' + username + '".');
-          }
-        } else {
-          throw new Error('Username "' + username + '" tidak terdaftar. Gunakan: superadmin atau security1');
+        if (!passMatches) {
+          throw new Error(`Password salah untuk username "${username}".`);
         }
+
+        const { password: _pw, ...safeUser } = found;
+        const fakeToken = 'offline-demo-token-' + Date.now();
+        API.setToken(fakeToken);
+        API.setUser(safeUser);
+        API.DemoStore.addAudit(safeUser, 'LOGIN', { username: safeUser.username, role: safeUser.role });
+
+        if (typeof showToast === 'function') {
+          showToast(`Selamat datang, ${safeUser.nama_lengkap}!`, 'ok');
+        }
+
+        const target = (safeUser.role === 'super_admin' || safeUser.role === 'admin')
+          ? 'admin.html'
+          : 'dashboard.html';
+
+        setTimeout(() => {
+          window.location.href = this.getRedirectUrl(target);
+        }, 300);
+
+        return { success: true, data: { user: safeUser, token: fakeToken } };
       }
       throw err;
     }
   },
 
   logout() {
+    const user = API.getUser();
+    const tok = API.getToken();
+    if (tok && tok.startsWith('offline-demo-token-') && user) {
+      API.DemoStore.addAudit(user, 'LOGOUT', { username: user.username });
+    }
     API.clearSession();
     window.location.href = this.getRedirectUrl('index.html');
   },

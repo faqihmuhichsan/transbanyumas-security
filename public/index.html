@@ -86,17 +86,21 @@
         <span>→</span>
       </button>
 
-      <!-- Quick Fill for Testing -->
-      <div class="pt-2 text-center">
-        <p class="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-2">⚡ Klik Akun Cepat:</p>
-        <div class="grid grid-cols-2 gap-2">
-          <button type="button" onclick="isiAkunCepat('superadmin', 'Admin@TransBms2024')" class="bg-purple-950/60 hover:bg-purple-900/80 text-purple-300 border border-purple-700/60 py-2 px-2.5 rounded-xl text-xs font-bold transition flex flex-col items-center justify-center">
+      <!-- Quick Fill for Testing (3 Roles) -->
+      <div class="pt-3 text-center">
+        <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider mb-2">⚡ Klik Akun Cepat (Beda Hak Akses):</p>
+        <div class="grid grid-cols-3 gap-2">
+          <button type="button" onclick="isiAkunCepat('superadmin', 'Admin@TransBms2024')" class="bg-purple-950/70 hover:bg-purple-900/90 text-purple-200 border border-purple-700/70 py-2 px-1.5 rounded-xl text-xs font-bold transition flex flex-col items-center justify-center">
             <span>👑 Super Admin</span>
-            <span class="text-[9px] text-purple-400/80 font-normal mt-0.5">superadmin</span>
+            <span class="text-[10px] text-purple-300/80 font-normal mt-0.5">superadmin</span>
           </button>
-          <button type="button" onclick="isiAkunCepat('security1', 'Security@123')" class="bg-blue-950/60 hover:bg-blue-900/80 text-blue-300 border border-blue-700/60 py-2 px-2.5 rounded-xl text-xs font-bold transition flex flex-col items-center justify-center">
-            <span>👮 Security 1</span>
-            <span class="text-[9px] text-blue-400/80 font-normal mt-0.5">security1</span>
+          <button type="button" onclick="isiAkunCepat('supervisor1', 'Spv@TransBms2024')" class="bg-teal-950/70 hover:bg-teal-900/90 text-teal-200 border border-teal-700/70 py-2 px-1.5 rounded-xl text-xs font-bold transition flex flex-col items-center justify-center">
+            <span>🛡️ Admin</span>
+            <span class="text-[10px] text-teal-300/80 font-normal mt-0.5">supervisor1</span>
+          </button>
+          <button type="button" onclick="isiAkunCepat('security1', 'Security@123')" class="bg-blue-950/70 hover:bg-blue-900/90 text-blue-200 border border-blue-700/70 py-2 px-1.5 rounded-xl text-xs font-bold transition flex flex-col items-center justify-center">
+            <span>👮 Security</span>
+            <span class="text-[10px] text-blue-300/80 font-normal mt-0.5">security1</span>
           </button>
         </div>
       </div>

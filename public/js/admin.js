@@ -1,12 +1,17 @@
 /**
- * Admin Dashboard Logic
- * Security Trans Banyumas - Super Admin Panel
+ * Admin & Super Admin Dashboard Logic
+ * Security Trans Banyumas
+ * Strictly separates Super Admin vs Admin privileges, fixes user deletion,
+ * shows full reporter profiles, photo evidence thumbnails + lightbox, GPS Maps links, and Tindak Lanjut.
  */
 
 // ============================================================
 // STATE
 // ============================================================
 const AdminState = {
+    currentUser: null,
+    isSuperAdmin: false,
+    permissions: null,
     currentPage: 'dashboard',
     users: [],
     filteredUsers: [],
@@ -16,13 +21,15 @@ const AdminState = {
     filteredAuditLogs: [],
     selectedReports: new Set(),
     koridorList: [],
-    // Pagination
     reportsPage: 1,
     reportsPerPage: 15,
     auditPage: 1,
     auditPerPage: 20,
-    // Confirm callback
     confirmCallback: null,
+    lightboxPhotos: [],
+    lightboxIdx: 0,
+    lightboxTitle: '',
+    currentDetailReport: null,
 };
 
 // ============================================================
@@ -30,26 +37,24 @@ const AdminState = {
 // ============================================================
 document.addEventListener('DOMContentLoaded', async () => {
     try {
-        // Check authentication
         if (!checkAdminAuth()) return;
 
-        // Set current date display
+        AdminState.currentUser = typeof Auth !== 'undefined' ? Auth.getUser() : API.getUser();
+        AdminState.isSuperAdmin = AdminState.currentUser?.role === 'super_admin';
+
         setCurrentDate();
-
-        // Set user info in sidebar and topbar
         setUserInfo();
+        applyRoleUI();
 
-        // Set default month for stats
         const now = new Date();
         const monthInput = document.getElementById('stats-month');
         if (monthInput) {
             monthInput.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
         }
 
-        // Load koridor list first (needed by multiple sections)
-        await loadKoridorList();
+        await Promise.allSettled([loadRolePermissions(), loadKoridorList()]);
+        applyRoleUI();
 
-        // Navigate to default page
         navigateTo('dashboard');
     } catch (err) {
         console.error('Init error:', err);
@@ -57,43 +62,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 });
 
-/**
- * Check admin authentication - redirect if not admin/super_admin
- */
 function checkAdminAuth() {
-    const getUrl = (t) => {
-        if (typeof Auth !== 'undefined' && typeof Auth.getRedirectUrl === 'function') {
-            return Auth.getRedirectUrl(t);
-        }
-        return t;
-    };
-
-    // Try using Auth module if available
     if (typeof Auth !== 'undefined' && typeof Auth.checkAuth === 'function') {
         const user = Auth.checkAuth(['admin', 'super_admin']);
         return !!user;
     }
-
-    // Fallback: check token in localStorage
-    const token = localStorage.getItem('token') || localStorage.getItem('tb_token');
+    const token = localStorage.getItem('tb_token') || localStorage.getItem('token');
     if (!token) {
-        window.location.href = getUrl('index.html');
+        window.location.href = 'index.html';
         return false;
     }
-
-    try {
-        const userStr = localStorage.getItem('user') || localStorage.getItem('tb_user');
-        if (userStr) {
-            const user = JSON.parse(userStr);
-            if (user.role !== 'admin' && user.role !== 'super_admin') {
-                window.location.href = getUrl('dashboard.html');
-                return false;
-            }
-        }
-    } catch (e) {
-        // If can't parse user, let it continue and API will reject if unauthorized
-    }
-
     return true;
 }
 
@@ -103,38 +81,103 @@ function setCurrentDate() {
     const dateStr = now.toLocaleDateString('id-ID', options);
     const el = document.getElementById('current-date');
     if (el) el.textContent = dateStr;
-
     const welcomeDate = document.getElementById('welcome-date');
     if (welcomeDate) welcomeDate.textContent = dateStr;
 }
 
 function setUserInfo() {
-    let user = null;
+    const user = AdminState.currentUser;
+    if (!user) return;
+    const displayName = user.nama_lengkap || user.nama || user.username || 'Admin';
+    const initial = displayName.charAt(0).toUpperCase();
+    const roleName = user.role === 'super_admin' ? 'Super Admin' : 'Admin Operasional';
 
-    if (typeof Auth !== 'undefined' && typeof Auth.getUser === 'function') {
-        user = Auth.getUser();
+    const setTxt = (id, v) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = v;
+    };
+    setTxt('sidebar-avatar', initial);
+    setTxt('topbar-avatar', initial);
+    setTxt('sidebar-username', displayName);
+    setTxt('sidebar-role', roleName);
+    setTxt('welcome-name', displayName);
+}
+
+/**
+ * Differentiates Super Admin vs Admin capabilities across the entire UI
+ */
+function applyRoleUI() {
+    const isSA = AdminState.isSuperAdmin;
+    const perms = AdminState.permissions || {};
+
+    // Hide/show Super Admin exclusive elements
+    document.querySelectorAll('[data-super-only="true"]').forEach(el => {
+        el.classList.toggle('hidden', !isSA);
+    });
+
+    // Update role badges & welcome banner color
+    const sbBanner = document.getElementById('sidebar-access-banner');
+    const sbBadge = document.getElementById('sidebar-role-badge');
+    const sbDesc = document.getElementById('sidebar-role-desc');
+    const topPill = document.getElementById('topbar-role-pill');
+    const welcomeBanner = document.getElementById('welcome-banner');
+    const welcomeTag = document.getElementById('welcome-role-tag');
+    const panelSub = document.getElementById('sidebar-panel-subtitle');
+
+    if (isSA) {
+        if (panelSub) panelSub.textContent = 'Super Admin Console';
+        if (sbBanner) sbBanner.className = 'rounded-xl p-2.5 bg-purple-950/80 border border-purple-700/70 text-xs';
+        if (sbBadge) { sbBadge.textContent = '👑 SUPER ADMIN'; sbBadge.className = 'font-extrabold text-purple-200 flex items-center gap-1.5'; }
+        if (sbDesc) sbDesc.textContent = 'Akses penuh: Kelola User/Role, Audit Log, Rekap & Sistem.';
+        if (topPill) {
+            topPill.textContent = '👑 Super Admin';
+            topPill.className = 'hidden md:inline-flex items-center px-3 py-1 rounded-full text-xs font-extrabold border bg-purple-50 text-purple-800 border-purple-200';
+        }
+        if (welcomeTag) welcomeTag.textContent = '👑 SUPER ADMIN • KONTROL PENUH SISTEM';
+        if (welcomeBanner) welcomeBanner.className = 'bg-gradient-to-r from-[#2E1065] via-[#4C1D95] to-blue-800 rounded-2xl p-6 text-white mb-6 shadow-md';
     } else {
-        try {
-            user = JSON.parse(localStorage.getItem('user'));
-        } catch (e) { /* ignore */ }
+        if (panelSub) panelSub.textContent = 'Admin Operasional';
+        if (sbBanner) sbBanner.className = 'rounded-xl p-2.5 bg-teal-950/80 border border-teal-700/70 text-xs';
+        if (sbBadge) { sbBadge.textContent = '🛡️ ADMIN OPERASIONAL'; sbBadge.className = 'font-extrabold text-teal-200 flex items-center gap-1.5'; }
+        if (sbDesc) sbDesc.textContent = 'Monitoring laporan, bukti foto, GPS & daftar security.';
+        if (topPill) {
+            topPill.textContent = '🛡️ Admin Operasional';
+            topPill.className = 'hidden md:inline-flex items-center px-3 py-1 rounded-full text-xs font-extrabold border bg-teal-50 text-teal-800 border-teal-200';
+        }
+        if (welcomeTag) welcomeTag.textContent = '🛡️ ADMIN OPERASIONAL • MONITORING LAPANGAN';
+        if (welcomeBanner) welcomeBanner.className = 'bg-gradient-to-r from-[#0F294A] via-teal-800 to-teal-700 rounded-2xl p-6 text-white mb-6 shadow-md';
     }
 
-    if (user) {
-        const initial = (user.nama || user.username || 'A').charAt(0).toUpperCase();
-        const displayName = user.nama || user.username || 'Admin';
-        const roleName = user.role === 'super_admin' ? 'Super Admin' : 'Admin';
+    // Users page labels
+    const navUsersLabel = document.getElementById('nav-users-label');
+    const navUsersIcon = document.getElementById('nav-users-icon');
+    const usersHeading = document.getElementById('users-page-heading');
+    const usersSub = document.getElementById('users-page-sub');
+    const adminNotice = document.getElementById('admin-users-notice');
+    const usersActionTh = document.getElementById('users-action-th');
 
-        const sidebarAvatar = document.getElementById('sidebar-avatar');
-        const topbarAvatar = document.getElementById('topbar-avatar');
-        const sidebarUsername = document.getElementById('sidebar-username');
-        const sidebarRole = document.getElementById('sidebar-role');
-        const welcomeName = document.getElementById('welcome-name');
+    if (isSA) {
+        if (navUsersIcon) navUsersIcon.textContent = '👥';
+        if (navUsersLabel) navUsersLabel.textContent = 'Kelola User & Role';
+        if (usersHeading) usersHeading.textContent = 'Kelola User & Role';
+        if (usersSub) usersSub.textContent = 'Tambah, edit, reset password, nonaktifkan, atau hapus akun permanen';
+        if (adminNotice) adminNotice.classList.add('hidden');
+        if (usersActionTh) usersActionTh.textContent = 'Aksi';
+    } else {
+        if (navUsersIcon) navUsersIcon.textContent = '👮';
+        if (navUsersLabel) navUsersLabel.textContent = 'Data Security (Read-Only)';
+        if (usersHeading) usersHeading.textContent = 'Data Petugas Security';
+        if (usersSub) usersSub.textContent = 'Daftar anggota security lapangan & kontak WhatsApp (hanya baca)';
+        if (adminNotice) adminNotice.classList.remove('hidden');
+        if (usersActionTh) usersActionTh.textContent = 'Kontak WA';
+    }
 
-        if (sidebarAvatar) sidebarAvatar.textContent = initial;
-        if (topbarAvatar) topbarAvatar.textContent = initial;
-        if (sidebarUsername) sidebarUsername.textContent = displayName;
-        if (sidebarRole) sidebarRole.textContent = roleName;
-        if (welcomeName) welcomeName.textContent = displayName;
+    // Export CSV visibility for admin depending on Super Admin's role matrix setting
+    const exportBtn = document.getElementById('btn-export-csv');
+    if (exportBtn && !isSA && perms.admin && perms.admin.export_reports === false) {
+        exportBtn.classList.add('hidden');
+    } else if (exportBtn) {
+        exportBtn.classList.remove('hidden');
     }
 }
 
@@ -142,134 +185,104 @@ function setUserInfo() {
 // NAVIGATION
 // ============================================================
 function navigateTo(page) {
+    // Hard guard: prevent Admin from entering Super Admin-only pages
+    const superAdminOnlyPages = ['roles', 'audit', 'settings'];
+    if (superAdminOnlyPages.includes(page) && !AdminState.isSuperAdmin) {
+        showToast('Akses ditolak: Menu tersebut khusus Super Admin!', 'warning');
+        page = 'dashboard';
+    }
+
     AdminState.currentPage = page;
 
-    // Hide all pages
     document.querySelectorAll('.page-content').forEach(el => el.classList.add('hidden'));
-
-    // Hide loading
     const loadingState = document.getElementById('loading-state');
     if (loadingState) loadingState.classList.add('hidden');
 
-    // Show selected page
     const pageEl = document.getElementById(`page-${page}`);
     if (pageEl) {
         pageEl.classList.remove('hidden');
-        // Re-trigger fade animation
         pageEl.classList.remove('fade-in');
         void pageEl.offsetWidth;
         pageEl.classList.add('fade-in');
     }
 
-    // Update nav active state
     document.querySelectorAll('.nav-item').forEach(btn => {
         btn.classList.remove('bg-sidebar-active', 'text-white');
-        btn.classList.add('text-gray-300');
+        btn.classList.add('text-slate-300');
     });
     const activeBtn = document.querySelector(`[data-nav="${page}"]`);
     if (activeBtn) {
         activeBtn.classList.add('bg-sidebar-active', 'text-white');
-        activeBtn.classList.remove('text-gray-300');
+        activeBtn.classList.remove('text-slate-300');
     }
 
-    // Update page title
     const titles = {
-        dashboard: 'Dashboard',
-        users: 'Kelola User',
-        reports: 'Semua Laporan',
-        stats: 'Statistik & Rekap',
-        audit: 'Audit Log',
-        settings: 'Pengaturan',
+        dashboard: AdminState.isSuperAdmin ? 'Dashboard Super Admin' : 'Dashboard Admin Operasional',
+        users: AdminState.isSuperAdmin ? 'Kelola User & Role' : 'Data Petugas Security',
+        roles: 'Matriks Hak Akses Role',
+        reports: 'Semua Laporan & Bukti Patroli',
+        stats: 'Statistik & Rekap Bulanan',
+        audit: 'Audit Log Sistem',
+        settings: 'Pengaturan & Backup',
     };
     const titleEl = document.getElementById('page-title');
     if (titleEl) titleEl.textContent = titles[page] || 'Dashboard';
 
-    // Close sidebar on mobile
     closeSidebarMobile();
-
-    // Load page data
     loadPageData(page);
 }
 
 function loadPageData(page) {
     switch (page) {
-        case 'dashboard':
-            loadDashboard();
-            break;
-        case 'users':
-            loadUsers();
-            break;
-        case 'reports':
-            loadReports();
-            break;
-        case 'stats':
-            loadStats();
-            break;
-        case 'audit':
-            loadAuditLogs();
-            break;
-        case 'settings':
-            loadSettings();
-            break;
+        case 'dashboard': loadDashboard(); break;
+        case 'users': loadUsers(); break;
+        case 'roles': loadRolePermissionsUI(); break;
+        case 'reports': loadReports(); break;
+        case 'stats': loadStats(); break;
+        case 'audit': loadAuditLogs(); break;
+        case 'settings': loadSettings(); break;
     }
 }
 
-// ============================================================
-// SIDEBAR TOGGLE
-// ============================================================
 function toggleSidebar() {
-    const sidebar = document.getElementById('sidebar');
-    const overlay = document.getElementById('sidebar-overlay');
-    sidebar.classList.toggle('-translate-x-full');
-    overlay.classList.toggle('hidden');
+    document.getElementById('sidebar').classList.toggle('-translate-x-full');
+    document.getElementById('sidebar-overlay').classList.toggle('hidden');
 }
 
 function closeSidebarMobile() {
-    const sidebar = document.getElementById('sidebar');
-    const overlay = document.getElementById('sidebar-overlay');
     if (window.innerWidth < 1024) {
-        sidebar.classList.add('-translate-x-full');
-        overlay.classList.add('hidden');
+        document.getElementById('sidebar').classList.add('-translate-x-full');
+        document.getElementById('sidebar-overlay').classList.add('hidden');
     }
 }
 
 // ============================================================
-// TOAST NOTIFICATIONS
+// TOAST & CONFIRM DIALOG
 // ============================================================
-function showToast(message, type = 'info', duration = 3000) {
-    // Try using ui.js toast if available
-    if (typeof UI !== 'undefined' && typeof UI.showToast === 'function') {
-        UI.showToast(message, type);
-        return;
-    }
-
+function showToast(message, type = 'info', duration = 3200) {
     const container = document.getElementById('toast-container');
     if (!container) return;
 
     const colors = {
-        success: 'bg-green-500',
-        error: 'bg-red-500',
-        warning: 'bg-yellow-500',
-        info: 'bg-blue-500',
+        success: 'bg-emerald-600',
+        ok: 'bg-emerald-600',
+        error: 'bg-red-600',
+        err: 'bg-red-600',
+        warning: 'bg-amber-600',
+        warn: 'bg-amber-600',
+        info: 'bg-blue-600',
     };
-
     const icons = {
-        success: '✅',
-        error: '❌',
-        warning: '⚠️',
-        info: 'ℹ️',
+        success: '✅', ok: '✅', error: '❌', err: '❌', warning: '⚠️', warn: '⚠️', info: 'ℹ️',
     };
 
     const toast = document.createElement('div');
-    toast.className = `${colors[type] || colors.info} text-white px-4 py-3 rounded-lg shadow-lg flex items-center gap-3 toast-enter`;
+    toast.className = `${colors[type] || colors.info} text-white px-4 py-3 rounded-xl shadow-lg flex items-center gap-3 toast-enter`;
     toast.innerHTML = `
         <span class="text-lg">${icons[type] || icons.info}</span>
-        <p class="text-sm font-medium flex-1">${escapeHtml(message)}</p>
-        <button onclick="this.parentElement.remove()" class="text-white/80 hover:text-white">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-        </button>
+        <p class="text-sm font-semibold flex-1">${escapeHtml(message)}</p>
+        <button onclick="this.parentElement.remove()" class="text-white/80 hover:text-white font-bold">✕</button>
     `;
-
     container.appendChild(toast);
 
     setTimeout(() => {
@@ -279,31 +292,21 @@ function showToast(message, type = 'info', duration = 3000) {
     }, duration);
 }
 
-// ============================================================
-// CONFIRM DIALOG
-// ============================================================
 function showConfirmDialog(title, message, btnText = 'Hapus', btnClass = 'bg-red-600 hover:bg-red-700') {
     return new Promise((resolve) => {
         const modal = document.getElementById('modal-confirm');
-        const titleEl = document.getElementById('confirm-title');
-        const msgEl = document.getElementById('confirm-message');
+        document.getElementById('confirm-title').textContent = title;
+        document.getElementById('confirm-message').textContent = message;
         const btn = document.getElementById('confirm-btn');
-
-        if (titleEl) titleEl.textContent = title;
-        if (msgEl) msgEl.textContent = message;
-        if (btn) {
-            btn.textContent = btnText;
-            btn.className = `flex-1 px-4 py-2.5 ${btnClass} text-white rounded-lg text-sm font-medium transition-colors`;
-        }
-
+        btn.textContent = btnText;
+        btn.className = `flex-1 px-4 py-2.5 ${btnClass} text-white rounded-xl text-sm font-bold transition-colors`;
         AdminState.confirmCallback = resolve;
-        if (modal) modal.classList.remove('hidden');
+        modal?.classList.remove('hidden');
     });
 }
 
 function closeConfirmDialog(result) {
-    const modal = document.getElementById('modal-confirm');
-    if (modal) modal.classList.add('hidden');
+    document.getElementById('modal-confirm')?.classList.add('hidden');
     if (AdminState.confirmCallback) {
         AdminState.confirmCallback(result);
         AdminState.confirmCallback = null;
@@ -314,101 +317,39 @@ function closeConfirmDialog(result) {
 // API HELPER
 // ============================================================
 async function apiCall(method, url, data = null) {
-    // Use API module if available
     if (typeof API !== 'undefined') {
-        try {
-            switch (method.toUpperCase()) {
-                case 'GET':
-                    return await API.get(url);
-                case 'POST':
-                    return await API.post(url, data);
-                case 'PUT':
-                    return await API.put(url, data);
-                case 'DELETE':
-                    return await API.delete(url);
-                default:
-                    return await API.get(url);
-            }
-        } catch (err) {
-            console.warn('[Admin API Warning]:', err.message);
-            // Return empty/mock data instead of kicking user out
-            return { success: false, data: [] };
+        switch (method.toUpperCase()) {
+            case 'GET': return await API.get(url, data);
+            case 'POST': return await API.post(url, data);
+            case 'PUT': return await API.put(url, data);
+            case 'DELETE': return await API.delete(url);
+            default: return await API.get(url, data);
         }
     }
-
-    // Fallback: direct fetch
-    const token = localStorage.getItem('token');
-    const headers = {
-        'Content-Type': 'application/json',
-    };
-    if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-    }
-
-    const options = { method: method.toUpperCase(), headers };
-    if (data && method.toUpperCase() !== 'GET') {
-        options.body = JSON.stringify(data);
-    }
-
-    // Append query params for GET
-    let finalUrl = url;
-    if (data && method.toUpperCase() === 'GET') {
-        const params = new URLSearchParams();
-        Object.entries(data).forEach(([k, v]) => {
-            if (v !== null && v !== undefined && v !== '') {
-                params.append(k, v);
-            }
-        });
-        const qs = params.toString();
-        if (qs) finalUrl += `?${qs}`;
-    }
-
-    try {
-        const response = await fetch(finalUrl, options);
-        if (!response.ok) {
-            const errorData = await response.json().catch(() => ({}));
-            throw new Error(errorData.message || errorData.error || `HTTP ${response.status}`);
-        }
-        return await response.json();
-    } catch (e) {
-        console.warn('[Admin fetch fallback warning]:', e.message);
-        return { success: false, data: [] };
-    }
+    throw new Error('API client tidak tersedia.');
 }
 
 // ============================================================
-// KORIDOR LIST
+// KORIDOR & PERMISSIONS
 // ============================================================
 async function loadKoridorList() {
+    const defaultKoridors = [
+        'Koridor I (Pasar Pon - Terminal Ajibarang)',
+        'Koridor II (Terminal Notog - Terminal Baturaden Bawah)',
+        'Koridor III A (Terminal Bulupitu - Terminal Kebondalem)',
+        'Koridor III B (Terminal Bulupitu - Terminal Kebondalem)',
+        'Koridor IV (Terminal Bulupitu - Terminal Kejawar RSUD)',
+        'Kantor Pusat (Pool Bus & Fasilitas)',
+    ];
     try {
-        // Try to load from API or use defaults
-        const defaultKoridors = [
-            'Koridor I (Pasar Pon - Terminal Ajibarang)',
-            'Koridor II (Terminal Notog - Terminal Baturaden Bawah)',
-            'Koridor III A (Terminal Bulupitu - Terminal Kebondalem)',
-            'Koridor III B (Terminal Bulupitu - Terminal Kebondalem)',
-            'Koridor IV (Terminal Bulupitu - Terminal Kejawar RSUD)',
-            'Kantor Pusat (Pool Bus & Fasilitas)',
-        ];
-
-        // Try loading from settings API
-        try {
-            const result = await apiCall('GET', '/api/settings/koridor');
-            if (result && Array.isArray(result.data) && result.data.length > 0) {
-                AdminState.koridorList = result.data;
-            } else {
-                AdminState.koridorList = defaultKoridors;
-            }
-        } catch (e) {
-            AdminState.koridorList = defaultKoridors;
-        }
-
-        // Populate koridor dropdowns
-        populateKoridorDropdowns();
-    } catch (err) {
-        console.error('Failed to load koridor:', err);
-        AdminState.koridorList = [];
+        const result = await apiCall('GET', '/api/settings/koridor');
+        AdminState.koridorList = (result && Array.isArray(result.data) && result.data.length > 0)
+            ? result.data
+            : defaultKoridors;
+    } catch {
+        AdminState.koridorList = defaultKoridors;
     }
+    populateKoridorDropdowns();
 }
 
 function populateKoridorDropdowns() {
@@ -416,18 +357,166 @@ function populateKoridorDropdowns() {
     selectors.forEach(id => {
         const el = document.getElementById(id);
         if (!el) return;
-        // Keep first option
         const firstOption = el.options && el.options.length > 0 ? el.options[0].cloneNode(true) : null;
         el.innerHTML = '';
         if (firstOption) el.appendChild(firstOption);
         AdminState.koridorList.forEach(k => {
             const name = typeof k === 'string' ? k : (k.nama || k);
             const opt = document.createElement('option');
-            opt.value = name;
+            // For report filter, strip route parentheses so partial match works cleanly
+            opt.value = id === 'report-koridor-filter' ? name.split(' (')[0] : name;
             opt.textContent = name;
             el.appendChild(opt);
         });
     });
+}
+
+async function loadRolePermissions() {
+    try {
+        const res = await apiCall('GET', '/api/settings/permissions');
+        if (res && res.data) {
+            AdminState.permissions = res.data;
+        }
+    } catch {
+        AdminState.permissions = null;
+    }
+}
+
+function loadRolePermissionsUI() {
+    if (!AdminState.isSuperAdmin) return;
+    const tbody = document.getElementById('role-permissions-body');
+    if (!tbody) return;
+
+    const perms = AdminState.permissions || {
+        super_admin: { manage_users: true, manage_roles: true, view_all_reports: true, verify_reports: true, delete_reports: true, export_reports: true, view_audit_log: true, manage_settings: true, backup_database: true },
+        admin: { manage_users: false, manage_roles: false, view_all_reports: true, verify_reports: true, delete_reports: false, export_reports: true, view_audit_log: false, manage_settings: false, backup_database: false },
+        security: { manage_users: false, manage_roles: false, view_all_reports: false, verify_reports: false, delete_reports: false, export_reports: true, view_audit_log: false, manage_settings: false, backup_database: false, submit_patrol: true },
+    };
+
+    const rows = [
+        { key: 'manage_users', label: 'Kelola User (Tambah / Edit / Reset Password / Hapus Akun)', locked: true, desc: 'Eksklusif Super Admin' },
+        { key: 'manage_roles', label: 'Atur Matriks Hak Akses Role', locked: true, desc: 'Eksklusif Super Admin' },
+        { key: 'view_audit_log', label: 'Lihat Audit Log Keamanan Sistem', locked: true, desc: 'Eksklusif Super Admin' },
+        { key: 'manage_settings', label: 'Kelola Pengaturan Koridor & Sistem', locked: true, desc: 'Eksklusif Super Admin' },
+        { key: 'backup_database', label: 'Download Backup Database SQLite', locked: true, desc: 'Eksklusif Super Admin' },
+        { key: 'view_all_reports', label: 'Lihat Semua Laporan, Foto Bukti & GPS Koridor', locked: false, editableAdmin: true },
+        { key: 'verify_reports', label: 'Verifikasi & Tindak Lanjut Temuan Lapangan', locked: false, editableAdmin: true },
+        { key: 'export_reports', label: 'Export Rekap Laporan CSV / Cetak PDF', locked: false, editableAdmin: true, editableSecurity: true },
+        { key: 'delete_reports', label: 'Hapus Permanen Laporan Patroli', locked: false, editableAdmin: true },
+        { key: 'submit_patrol', label: 'Kirim Laporan Patroli Lapangan + Foto + GPS', locked: false, editableSecurity: true },
+    ];
+
+    tbody.innerHTML = rows.map(r => {
+        const saVal = !!perms.super_admin?.[r.key];
+        const admVal = !!perms.admin?.[r.key];
+        const secVal = !!perms.security?.[r.key];
+
+        return `
+            <tr class="hover:bg-slate-50">
+                <td class="px-5 py-3.5">
+                    <p class="text-sm font-bold text-slate-900">${r.label}</p>
+                    ${r.desc ? `<p class="text-[11px] text-purple-600 font-semibold">${r.desc}</p>` : ''}
+                </td>
+                <td class="px-5 py-3.5 text-center">
+                    <span class="inline-flex items-center justify-center px-2.5 py-1 rounded-full text-xs font-bold ${saVal ? 'bg-purple-100 text-purple-800' : 'bg-slate-100 text-slate-400'}">
+                        ${saVal ? '✅ Penuh' : '—'}
+                    </span>
+                </td>
+                <td class="px-5 py-3.5 text-center">
+                    ${r.locked
+                        ? '<span class="inline-flex px-2.5 py-1 rounded-full text-xs font-bold bg-red-50 text-red-600">🔒 Dilarang</span>'
+                        : `<input type="checkbox" data-role="admin" data-perm="${r.key}" ${admVal ? 'checked' : ''} ${r.editableAdmin ? '' : 'disabled'} class="w-4 h-4 accent-teal-600 cursor-pointer">`
+                    }
+                </td>
+                <td class="px-5 py-3.5 text-center">
+                    ${r.locked || !r.editableSecurity
+                        ? '<span class="inline-flex px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-400">—</span>'
+                        : `<input type="checkbox" data-role="security" data-perm="${r.key}" ${secVal ? 'checked' : ''} class="w-4 h-4 accent-blue-600 cursor-pointer">`
+                    }
+                </td>
+            </tr>
+        `;
+    }).join('');
+}
+
+async function saveRolePermissions() {
+    if (!AdminState.isSuperAdmin) return;
+    const perms = JSON.parse(JSON.stringify(AdminState.permissions || { admin: {}, security: {}, super_admin: {} }));
+    document.querySelectorAll('#role-permissions-body input[type="checkbox"]').forEach(cb => {
+        const role = cb.dataset.role;
+        const perm = cb.dataset.perm;
+        if (!perms[role]) perms[role] = {};
+        perms[role][perm] = cb.checked;
+    });
+
+    try {
+        const res = await apiCall('PUT', '/api/settings/permissions', { permissions: perms });
+        AdminState.permissions = res.data || perms;
+        showToast('Matriks hak akses role berhasil disimpan!', 'success');
+    } catch (err) {
+        showToast(err.message || 'Gagal menyimpan hak akses', 'error');
+    }
+}
+
+// ============================================================
+// HELPERS FOR REPORT FIELDS (Handles snake_case SQLite + camelCase cleanly)
+// ============================================================
+function getReportReporter(r) {
+    return r.nama_lengkap || r.petugas_nama || r.petugas || r.user?.nama_lengkap || r.user?.nama || r.username || '-';
+}
+
+function getReportPhotos(r) {
+    const resolve = (u) => (typeof API !== 'undefined' && API.resolveMediaUrl) ? API.resolveMediaUrl(u) : u;
+    if (Array.isArray(r.fotos) && r.fotos.length > 0) {
+        return r.fotos.map(f => resolve(typeof f === 'string' ? f : (f.file_path || f.url))).filter(Boolean);
+    }
+    if (r.foto) return [resolve(r.foto)];
+    if (r.image) return [resolve(r.image)];
+    return [];
+}
+
+function getReportTime(r) {
+    return r.waktu_patroli || r.created_at || r.tanggal || r.createdAt;
+}
+
+function renderPhotosThumbCell(r) {
+    const photos = getReportPhotos(r);
+    if (!photos.length) {
+        return '<span class="text-xs text-slate-400">Tidak ada foto</span>';
+    }
+    const rId = r.id || r._id;
+    const thumbs = photos.slice(0, 2).map((src, i) => `
+        <img src="${src}" onclick="event.stopPropagation(); openAdminLightboxByReport('${rId}', ${i})"
+             class="w-10 h-10 object-cover rounded-lg border border-slate-200 cursor-pointer hover:scale-105 transition shadow-sm"
+             title="Klik perbesar foto ${i + 1}">
+    `).join('');
+    const extra = photos.length > 2 ? `<span class="text-[11px] font-bold bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded">+${photos.length - 2}</span>` : '';
+    return `
+        <div class="flex items-center gap-1.5">
+            ${thumbs}
+            ${extra}
+            <span class="text-[11px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full">📷 ${photos.length}</span>
+        </div>
+    `;
+}
+
+function renderGpsCell(r) {
+    if (r.gps_dilewati) {
+        return '<span class="text-[11px] font-bold bg-amber-100 text-amber-800 px-2 py-1 rounded-full whitespace-nowrap">⏭️ Dilewati</span>';
+    }
+    if (r.gps_lat && Number(r.gps_lat) !== 0 && r.gps_lng && Number(r.gps_lng) !== 0) {
+        const lat = Number(r.gps_lat).toFixed(5);
+        const lng = Number(r.gps_lng).toFixed(5);
+        const mapsUrl = `https://www.google.com/maps?q=${r.gps_lat},${r.gps_lng}`;
+        return `
+            <a href="${mapsUrl}" target="_blank" onclick="event.stopPropagation()"
+               class="inline-flex items-center gap-1 text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-full whitespace-nowrap transition"
+               title="Koordinat: ${lat}, ${lng}">
+                🗺️ Maps
+            </a>
+        `;
+    }
+    return '<span class="text-xs text-slate-400">-</span>';
 }
 
 // ============================================================
@@ -435,31 +524,28 @@ function populateKoridorDropdowns() {
 // ============================================================
 async function loadDashboard() {
     try {
-        // Load today's stats
         const [statsResult, usersResult] = await Promise.allSettled([
             apiCall('GET', '/api/laporan/stats/today'),
             apiCall('GET', '/api/users'),
         ]);
 
-        // Update stats cards
         if (statsResult.status === 'fulfilled' && statsResult.value) {
             const stats = statsResult.value.data || statsResult.value;
-            document.getElementById('stat-laporan-today').textContent = stats.totalLaporan ?? stats.total ?? 0;
+            document.getElementById('stat-laporan-today').textContent = stats.totalLaporan ?? stats.total_hari_ini ?? stats.total ?? 0;
             document.getElementById('stat-temuan-today').textContent = stats.temuan ?? 0;
             document.getElementById('stat-security-aktif').textContent = stats.securityAktif ?? stats.aktif ?? 0;
         }
 
         if (usersResult.status === 'fulfilled' && usersResult.value) {
-            const users = usersResult.value.data || usersResult.value;
-            if (Array.isArray(users)) {
-                const securityCount = users.filter(u => u.role === 'security').length;
-                document.getElementById('stat-total-security').textContent = securityCount;
-            }
+            const users = usersResult.value.data || [];
+            AdminState.users = users;
+            const securityCount = users.filter(u => u.role === 'security').length;
+            document.getElementById('stat-total-security').textContent = securityCount;
+            populatePetugasFilter();
+            if (AdminState.isSuperAdmin) populateAuditUserFilter();
         }
 
-        // Load recent reports
         await loadRecentReports();
-
     } catch (err) {
         console.error('Dashboard load error:', err);
         showToast('Gagal memuat data dashboard', 'error');
@@ -471,29 +557,41 @@ async function loadRecentReports() {
     if (!tbody) return;
 
     try {
-        const result = await apiCall('GET', '/api/laporan', { limit: 10, sort: 'terbaru' });
-        const reports = result?.data || result || [];
+        const result = await apiCall('GET', '/api/laporan', { limit: 15 });
+        const reports = result?.data || [];
+        AdminState.reports = reports;
 
-        if (!Array.isArray(reports) || reports.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="5" class="px-4 py-8 text-center text-gray-400">Belum ada laporan hari ini</td></tr>';
+        if (!reports.length) {
+            tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-8 text-center text-slate-400">Belum ada laporan patroli hari ini</td></tr>';
             return;
         }
 
-        tbody.innerHTML = reports.slice(0, 10).map(r => `
-            <tr class="border-t border-gray-50 hover:bg-gray-50 transition-colors cursor-pointer" onclick="showReportDetail('${r.id || r._id}')">
-                <td class="px-4 py-3 text-sm text-gray-600 whitespace-nowrap">${formatDateTime(r.tanggal || r.createdAt)}</td>
-                <td class="px-4 py-3 text-sm font-medium text-gray-800">${escapeHtml(r.petugas || r.user?.nama || '-')}</td>
-                <td class="px-4 py-3 text-sm text-gray-600">${escapeHtml(r.koridor || '-')}</td>
-                <td class="px-4 py-3">
-                    <span class="px-2 py-1 rounded-full text-xs font-medium ${r.status === 'aman' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}">
-                        ${r.status === 'aman' ? '✅ Aman' : '⚠️ Temuan'}
-                    </span>
-                </td>
-                <td class="px-4 py-3 text-sm text-gray-600 max-w-xs truncate">${escapeHtml(r.keterangan || r.catatan || '-')}</td>
-            </tr>
-        `).join('');
+        tbody.innerHTML = reports.slice(0, 10).map(r => {
+            const id = r.id || r._id;
+            const reporter = getReportReporter(r);
+            return `
+                <tr class="border-t border-slate-100 hover:bg-slate-50 transition-colors cursor-pointer" onclick="showReportDetail('${id}')">
+                    <td class="px-4 py-3 text-xs font-medium text-slate-600 whitespace-nowrap">${formatDateTime(getReportTime(r))}</td>
+                    <td class="px-4 py-3">
+                        <p class="text-sm font-bold text-slate-900">${escapeHtml(reporter)}</p>
+                        <p class="text-[11px] text-slate-500">@${escapeHtml(r.username || r.petugas_username || '-')}</p>
+                    </td>
+                    <td class="px-4 py-3">
+                        <p class="text-sm font-semibold text-slate-800">${escapeHtml(r.koridor || '-')}</p>
+                        <p class="text-xs text-slate-500 truncate max-w-[180px]">📍 ${escapeHtml(r.titik || '-')}</p>
+                    </td>
+                    <td class="px-4 py-3">${renderPhotosThumbCell(r)}</td>
+                    <td class="px-4 py-3">${renderGpsCell(r)}</td>
+                    <td class="px-4 py-3">
+                        <span class="px-2.5 py-1 rounded-full text-xs font-bold ${r.status === 'aman' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}">
+                            ${r.status === 'aman' ? '✅ Aman' : '⚠️ Temuan'}
+                        </span>
+                    </td>
+                </tr>
+            `;
+        }).join('');
     } catch (err) {
-        tbody.innerHTML = '<tr><td colspan="5" class="px-4 py-8 text-center text-gray-400">Gagal memuat laporan</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-8 text-center text-red-500">Gagal memuat laporan</td></tr>';
     }
 }
 
@@ -504,36 +602,43 @@ async function loadUsers() {
     const tbody = document.getElementById('users-table-body');
     if (!tbody) return;
 
-    tbody.innerHTML = '<tr><td colspan="8" class="px-4 py-8 text-center text-gray-400"><svg class="w-6 h-6 inline spinner text-primary mr-2" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>Memuat data...</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8" class="px-4 py-8 text-center text-slate-400">Memuat data user...</td></tr>';
 
     try {
-        const result = await apiCall('GET', '/api/users');
-        AdminState.users = result?.data || result || [];
+        const result = await apiCall('GET', '/api/users', { limit: 200 });
+        AdminState.users = Array.isArray(result?.data) ? result.data : [];
 
-        if (!Array.isArray(AdminState.users)) {
-            AdminState.users = [];
+        // If role is Admin (not Super Admin), ensure strictly only security accounts shown
+        if (!AdminState.isSuperAdmin) {
+            AdminState.users = AdminState.users.filter(u => u.role === 'security');
         }
 
-        // Also populate petugas filter in reports
-        populatePetugasFilter();
-        populateAuditUserFilter();
-
+        updateUsersSummary();
         filterUsers();
+        populatePetugasFilter();
     } catch (err) {
         console.error('Load users error:', err);
-        tbody.innerHTML = '<tr><td colspan="8" class="px-4 py-8 text-center text-red-400">Gagal memuat data user</td></tr>';
-        showToast('Gagal memuat data user', 'error');
+        tbody.innerHTML = '<tr><td colspan="8" class="px-4 py-8 text-center text-red-500">Gagal memuat data user</td></tr>';
+        showToast(err.message || 'Gagal memuat data user', 'error');
     }
+}
+
+function updateUsersSummary() {
+    const users = AdminState.users;
+    const setCnt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    setCnt('count-all-users', users.length);
+    setCnt('count-superadmin', users.filter(u => u.role === 'super_admin').length);
+    setCnt('count-admin', users.filter(u => u.role === 'admin').length);
+    setCnt('count-security', users.filter(u => u.role === 'security').length);
 }
 
 function filterUsers() {
     const searchTerm = (document.getElementById('user-search')?.value || '').toLowerCase();
-    const roleFilter = document.getElementById('user-role-filter')?.value || '';
+    const roleFilter = AdminState.isSuperAdmin ? (document.getElementById('user-role-filter')?.value || '') : '';
 
     AdminState.filteredUsers = AdminState.users.filter(u => {
-        const matchSearch = !searchTerm ||
-            (u.username || '').toLowerCase().includes(searchTerm) ||
-            (u.nama || '').toLowerCase().includes(searchTerm);
+        const nama = (u.nama_lengkap || u.nama || '').toLowerCase();
+        const matchSearch = !searchTerm || (u.username || '').toLowerCase().includes(searchTerm) || nama.includes(searchTerm);
         const matchRole = !roleFilter || u.role === roleFilter;
         return matchSearch && matchRole;
     });
@@ -546,94 +651,115 @@ function renderUsersTable() {
     if (!tbody) return;
 
     if (AdminState.filteredUsers.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="8" class="px-4 py-8 text-center text-gray-400">Tidak ada user ditemukan</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="8" class="px-4 py-8 text-center text-slate-400">Tidak ada user ditemukan</td></tr>';
         return;
     }
 
+    const myId = AdminState.currentUser?.id;
+
     tbody.innerHTML = AdminState.filteredUsers.map((u, i) => {
-        const isActive = u.isActive !== false && u.status !== 'nonaktif';
-        const roleLabels = { super_admin: 'Super Admin', admin: 'Admin', security: 'Security' };
-        const roleColors = { super_admin: 'bg-purple-100 text-purple-700', admin: 'bg-blue-100 text-blue-700', security: 'bg-gray-100 text-gray-700' };
+        const isActive = u.is_active !== 0 && u.isActive !== false && u.status !== 'nonaktif';
+        const roleLabels = { super_admin: '👑 Super Admin', admin: '🛡️ Admin', security: '👮 Security' };
+        const roleColors = {
+            super_admin: 'bg-purple-100 text-purple-800',
+            admin: 'bg-teal-100 text-teal-800',
+            security: 'bg-blue-100 text-blue-800',
+        };
+        const nama = u.nama_lengkap || u.nama || '-';
+        const noHp = u.no_hp || u.noHp || '';
+        const koridor = u.koridor_default || u.koridor || '-';
+        const uid = u.id || u._id;
+        const isSelf = myId && String(uid) === String(myId);
+
+        let actionCellHtml = '';
+        if (AdminState.isSuperAdmin) {
+            actionCellHtml = `
+                <div class="flex items-center justify-center gap-1">
+                    <button onclick='editUser(${JSON.stringify(u).replace(/'/g, "&#39;")})' class="p-1.5 rounded-lg hover:bg-blue-50 text-blue-600 transition-colors" title="Edit User / Role">
+                        ✏️
+                    </button>
+                    <button onclick="openResetPasswordModal('${uid}', '${escapeHtml(nama)}')" class="p-1.5 rounded-lg hover:bg-amber-50 text-amber-600 transition-colors" title="Reset Password">
+                        🔑
+                    </button>
+                    <button onclick="toggleUserActive('${uid}', ${isActive})" ${isSelf ? 'disabled title="Akun sendiri"' : `title="${isActive ? 'Nonaktifkan' : 'Aktifkan'}"`} class="p-1.5 rounded-lg ${isSelf ? 'opacity-30 cursor-not-allowed' : (isActive ? 'hover:bg-orange-50 text-orange-600' : 'hover:bg-emerald-50 text-emerald-600')} transition-colors">
+                        ${isActive ? '🚫' : '✅'}
+                    </button>
+                    <button onclick="deleteUser('${uid}', '${escapeHtml(nama)}')" ${isSelf ? 'disabled title="Tidak bisa hapus akun sendiri"' : 'title="Hapus Akun Permanen"'} class="p-1.5 rounded-lg ${isSelf ? 'opacity-30 cursor-not-allowed' : 'hover:bg-red-50 text-red-600'} transition-colors">
+                        🗑️
+                    </button>
+                </div>
+            `;
+        } else {
+            const waNumber = noHp ? noHp.replace(/^0/, '62').replace(/\D/g, '') : '';
+            actionCellHtml = waNumber
+                ? `<a href="https://wa.me/${waNumber}" target="_blank" class="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-bold">💬 WA Petugas</a>`
+                : '<span class="text-xs text-slate-400">Read-Only</span>';
+        }
 
         return `
-            <tr class="border-t border-gray-50 hover:bg-gray-50 transition-colors">
-                <td class="px-4 py-3 text-sm text-gray-500">${i + 1}</td>
-                <td class="px-4 py-3 text-sm font-medium text-gray-800">${escapeHtml(u.username || '-')}</td>
-                <td class="px-4 py-3 text-sm text-gray-700">${escapeHtml(u.nama || '-')}</td>
+            <tr class="border-t border-slate-100 hover:bg-slate-50 transition-colors">
+                <td class="px-4 py-3 text-sm text-slate-500">${i + 1}</td>
+                <td class="px-4 py-3 text-sm font-bold text-slate-900">${escapeHtml(u.username || '-')} ${isSelf ? '<span class="text-[10px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded ml-1">Anda</span>' : ''}</td>
+                <td class="px-4 py-3 text-sm font-medium text-slate-800">${escapeHtml(nama)}</td>
                 <td class="px-4 py-3">
-                    <span class="px-2 py-1 rounded-full text-xs font-medium ${roleColors[u.role] || 'bg-gray-100 text-gray-700'}">
+                    <span class="px-2.5 py-1 rounded-full text-xs font-bold ${roleColors[u.role] || 'bg-slate-100 text-slate-700'}">
                         ${roleLabels[u.role] || u.role || '-'}
                     </span>
                 </td>
-                <td class="px-4 py-3 text-sm text-gray-600">${escapeHtml(u.noHp || u.no_hp || '-')}</td>
-                <td class="px-4 py-3 text-sm text-gray-600">${escapeHtml(u.koridor || '-')}</td>
+                <td class="px-4 py-3 text-sm text-slate-600">${escapeHtml(noHp || '-')}</td>
+                <td class="px-4 py-3 text-sm text-slate-600">${escapeHtml(koridor)}</td>
                 <td class="px-4 py-3">
-                    <span class="px-2 py-1 rounded-full text-xs font-medium ${isActive ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}">
+                    <span class="px-2.5 py-1 rounded-full text-xs font-bold ${isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}">
                         ${isActive ? 'Aktif' : 'Nonaktif'}
                     </span>
                 </td>
-                <td class="px-4 py-3">
-                    <div class="flex items-center justify-center gap-1">
-                        <button onclick='editUser(${JSON.stringify(u).replace(/'/g, "&#39;")})' class="p-1.5 rounded-lg hover:bg-blue-50 text-blue-600 transition-colors" title="Edit">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
-                        </button>
-                        <button onclick="openResetPasswordModal('${u.id || u._id}', '${escapeHtml(u.nama || u.username)}')" class="p-1.5 rounded-lg hover:bg-yellow-50 text-yellow-600 transition-colors" title="Reset Password">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg>
-                        </button>
-                        <button onclick="toggleUserActive('${u.id || u._id}', ${isActive})" class="p-1.5 rounded-lg ${isActive ? 'hover:bg-orange-50 text-orange-600' : 'hover:bg-green-50 text-green-600'} transition-colors" title="${isActive ? 'Nonaktifkan' : 'Aktifkan'}">
-                            ${isActive
-                                ? '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/></svg>'
-                                : '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>'
-                            }
-                        </button>
-                        <button onclick="deleteUser('${u.id || u._id}', '${escapeHtml(u.nama || u.username)}')" class="p-1.5 rounded-lg hover:bg-red-50 text-red-600 transition-colors" title="Hapus">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
-                        </button>
-                    </div>
-                </td>
+                <td class="px-4 py-3 text-center">${actionCellHtml}</td>
             </tr>
         `;
     }).join('');
 }
 
-// User Modal
 function openUserModal(user = null) {
+    if (!AdminState.isSuperAdmin) {
+        showToast('Hanya Super Admin yang dapat mengelola user/role.', 'warning');
+        return;
+    }
     const modal = document.getElementById('modal-user');
     const title = document.getElementById('user-modal-title');
     const passwordField = document.getElementById('password-field');
     const passwordInput = document.getElementById('user-password');
+    const usernameInput = document.getElementById('user-username');
     const form = document.getElementById('user-form');
 
     if (!modal) return;
-
-    // Reset form
     if (form) form.reset();
     document.getElementById('user-id').value = '';
 
     if (user) {
-        // Edit mode
-        title.textContent = 'Edit User';
+        title.textContent = 'Edit User & Role';
         passwordField.classList.add('hidden');
         passwordInput.removeAttribute('required');
+        usernameInput.readOnly = true;
+        usernameInput.classList.add('bg-slate-100');
         document.getElementById('user-id').value = user.id || user._id;
-        document.getElementById('user-username').value = user.username || '';
-        document.getElementById('user-nama').value = user.nama || '';
+        usernameInput.value = user.username || '';
+        document.getElementById('user-nama').value = user.nama_lengkap || user.nama || '';
         document.getElementById('user-role').value = user.role || '';
-        document.getElementById('user-nohp').value = user.noHp || user.no_hp || '';
-        document.getElementById('user-koridor').value = user.koridor || '';
+        document.getElementById('user-nohp').value = user.no_hp || user.noHp || '';
+        document.getElementById('user-koridor').value = user.koridor_default || user.koridor || '';
     } else {
-        // Create mode
         title.textContent = 'Tambah User Baru';
         passwordField.classList.remove('hidden');
         passwordInput.setAttribute('required', 'required');
+        usernameInput.readOnly = false;
+        usernameInput.classList.remove('bg-slate-100');
     }
 
     modal.classList.remove('hidden');
 }
 
 function closeUserModal() {
-    const modal = document.getElementById('modal-user');
-    if (modal) modal.classList.add('hidden');
+    document.getElementById('modal-user')?.classList.add('hidden');
 }
 
 function editUser(user) {
@@ -642,18 +768,18 @@ function editUser(user) {
 
 async function saveUser(event) {
     event.preventDefault();
+    if (!AdminState.isSuperAdmin) return;
 
     const userId = document.getElementById('user-id').value;
     const data = {
         username: document.getElementById('user-username').value.trim(),
-        nama: document.getElementById('user-nama').value.trim(),
+        nama_lengkap: document.getElementById('user-nama').value.trim(),
         role: document.getElementById('user-role').value,
-        noHp: document.getElementById('user-nohp').value.trim(),
-        koridor: document.getElementById('user-koridor').value,
+        no_hp: document.getElementById('user-nohp').value.trim(),
+        koridor_default: document.getElementById('user-koridor').value,
     };
 
-    // Validate
-    if (!data.username || !data.nama || !data.role) {
+    if (!data.username || !data.nama_lengkap || !data.role) {
         showToast('Lengkapi semua field yang wajib diisi', 'warning');
         return;
     }
@@ -666,11 +792,9 @@ async function saveUser(event) {
 
     try {
         if (userId) {
-            // Update
             await apiCall('PUT', `/api/users/${userId}`, data);
-            showToast('User berhasil diperbarui', 'success');
+            showToast('Data user & role berhasil diperbarui!', 'success');
         } else {
-            // Create
             const password = document.getElementById('user-password').value;
             if (!password || password.length < 6) {
                 showToast('Password minimal 6 karakter', 'warning');
@@ -678,13 +802,12 @@ async function saveUser(event) {
             }
             data.password = password;
             await apiCall('POST', '/api/users', data);
-            showToast('User berhasil ditambahkan', 'success');
+            showToast('User baru berhasil ditambahkan!', 'success');
         }
 
         closeUserModal();
         await loadUsers();
     } catch (err) {
-        console.error('Save user error:', err);
         showToast(err.message || 'Gagal menyimpan user', 'error');
     } finally {
         if (submitBtn) {
@@ -695,19 +818,19 @@ async function saveUser(event) {
 }
 
 async function toggleUserActive(userId, currentlyActive) {
+    if (!AdminState.isSuperAdmin) return;
     const action = currentlyActive ? 'menonaktifkan' : 'mengaktifkan';
     const confirmed = await showConfirmDialog(
-        `${currentlyActive ? 'Nonaktifkan' : 'Aktifkan'} User`,
-        `Apakah Anda yakin ingin ${action} user ini?`,
+        `${currentlyActive ? 'Nonaktifkan' : 'Aktifkan'} Akun`,
+        `Apakah Anda yakin ingin ${action} akun ini?`,
         currentlyActive ? 'Nonaktifkan' : 'Aktifkan',
-        currentlyActive ? 'bg-orange-500 hover:bg-orange-600' : 'bg-green-600 hover:bg-green-700'
+        currentlyActive ? 'bg-amber-600 hover:bg-amber-700' : 'bg-emerald-600 hover:bg-emerald-700'
     );
-
     if (!confirmed) return;
 
     try {
         await apiCall('PUT', `/api/users/${userId}/toggle-active`);
-        showToast(`User berhasil di${currentlyActive ? 'nonaktifkan' : 'aktifkan'}`, 'success');
+        showToast(`Akun berhasil di${currentlyActive ? 'nonaktifkan' : 'aktifkan'}`, 'success');
         await loadUsers();
     } catch (err) {
         showToast(err.message || `Gagal ${action} user`, 'error');
@@ -715,26 +838,29 @@ async function toggleUserActive(userId, currentlyActive) {
 }
 
 async function deleteUser(userId, userName) {
+    if (!AdminState.isSuperAdmin) {
+        showToast('Hanya Super Admin yang berhak menghapus user/role!', 'warning');
+        return;
+    }
     const confirmed = await showConfirmDialog(
-        'Hapus User',
-        `Apakah Anda yakin ingin menghapus user "${userName}"? Tindakan ini tidak dapat dibatalkan.`,
-        'Hapus',
+        'Hapus User Permanen',
+        `Apakah Anda yakin ingin menghapus akun "${userName}" secara permanen? Riwayat laporan lama akan tetap tersimpan.`,
+        'Hapus Permanen',
         'bg-red-600 hover:bg-red-700'
     );
-
     if (!confirmed) return;
 
     try {
-        await apiCall('DELETE', `/api/users/${userId}`);
-        showToast('User berhasil dihapus', 'success');
+        const res = await apiCall('DELETE', `/api/users/${userId}`);
+        showToast(res.message || 'User berhasil dihapus permanen!', 'success');
         await loadUsers();
     } catch (err) {
         showToast(err.message || 'Gagal menghapus user', 'error');
     }
 }
 
-// Reset Password
 function openResetPasswordModal(userId, userName) {
+    if (!AdminState.isSuperAdmin) return;
     document.getElementById('reset-user-id').value = userId;
     document.getElementById('reset-user-name').textContent = userName;
     document.getElementById('reset-password').value = '';
@@ -748,16 +874,14 @@ function closeResetPasswordModal() {
 
 async function submitResetPassword(event) {
     event.preventDefault();
-
     const userId = document.getElementById('reset-user-id').value;
     const password = document.getElementById('reset-password').value;
     const confirmPassword = document.getElementById('reset-password-confirm').value;
 
     if (password !== confirmPassword) {
-        showToast('Password tidak cocok', 'warning');
+        showToast('Konfirmasi password tidak cocok', 'warning');
         return;
     }
-
     if (password.length < 6) {
         showToast('Password minimal 6 karakter', 'warning');
         return;
@@ -765,7 +889,7 @@ async function submitResetPassword(event) {
 
     try {
         await apiCall('PUT', `/api/users/${userId}/reset-password`, { password });
-        showToast('Password berhasil direset', 'success');
+        showToast('Password berhasil direset!', 'success');
         closeResetPasswordModal();
     } catch (err) {
         showToast(err.message || 'Gagal reset password', 'error');
@@ -773,53 +897,42 @@ async function submitResetPassword(event) {
 }
 
 // ============================================================
-// REPORTS
+// REPORTS (ALL REPORTS WITH PHOTO EVIDENCE, SENDER & GPS)
 // ============================================================
 async function loadReports() {
     const tbody = document.getElementById('reports-table-body');
     if (!tbody) return;
 
-    tbody.innerHTML = '<tr><td colspan="9" class="px-4 py-8 text-center text-gray-400"><svg class="w-6 h-6 inline spinner text-primary mr-2" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>Memuat data...</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="9" class="px-4 py-8 text-center text-slate-400">Memuat laporan...</td></tr>';
 
     try {
-        const filters = getReportFilters();
-        const result = await apiCall('GET', '/api/laporan', filters);
-        AdminState.reports = result?.data || result || [];
+        const result = await apiCall('GET', '/api/laporan', { limit: 200 });
+        AdminState.reports = Array.isArray(result?.data) ? result.data : [];
 
-        if (!Array.isArray(AdminState.reports)) {
-            AdminState.reports = [];
+        if (AdminState.users.length === 0) {
+            try {
+                const uRes = await apiCall('GET', '/api/users');
+                AdminState.users = uRes?.data || [];
+                populatePetugasFilter();
+            } catch { /* ignore */ }
         }
 
         AdminState.selectedReports.clear();
         updateDeleteSelectedButton();
-        AdminState.reportsPage = 1;
         filterReports();
     } catch (err) {
         console.error('Load reports error:', err);
-        tbody.innerHTML = '<tr><td colspan="9" class="px-4 py-8 text-center text-red-400">Gagal memuat laporan</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" class="px-4 py-8 text-center text-red-500">Gagal memuat laporan</td></tr>';
         showToast('Gagal memuat data laporan', 'error');
     }
 }
 
-function getReportFilters() {
-    const filters = {};
-    const dateFrom = document.getElementById('report-date-from')?.value;
-    const dateTo = document.getElementById('report-date-to')?.value;
-    const koridor = document.getElementById('report-koridor-filter')?.value;
-    const status = document.getElementById('report-status-filter')?.value;
-    const petugas = document.getElementById('report-petugas-filter')?.value;
-
-    if (dateFrom) filters.tanggalDari = dateFrom;
-    if (dateTo) filters.tanggalSampai = dateTo;
-    if (koridor) filters.koridor = koridor;
-    if (status) filters.status = status;
-    if (petugas) filters.petugas = petugas;
-
-    return filters;
+function canDeleteReports() {
+    if (AdminState.isSuperAdmin) return true;
+    return !!(AdminState.permissions?.admin?.delete_reports);
 }
 
 function filterReports() {
-    // Client-side filtering (reports already loaded)
     const koridor = document.getElementById('report-koridor-filter')?.value || '';
     const status = document.getElementById('report-status-filter')?.value || '';
     const petugas = document.getElementById('report-petugas-filter')?.value || '';
@@ -830,15 +943,18 @@ function filterReports() {
         let match = true;
         if (koridor) match = match && (r.koridor || '').includes(koridor);
         if (status) match = match && r.status === status;
-        if (petugas) match = match && (r.petugas === petugas || r.user?.nama === petugas || (r.userId || r.user_id) === petugas);
-        if (dateFrom) {
-            const rDate = (r.tanggal || r.createdAt || '').substring(0, 10);
-            match = match && rDate >= dateFrom;
+        if (petugas) {
+            const reporter = getReportReporter(r);
+            match = match && (
+                String(r.user_id || '') === String(petugas) ||
+                r.username === petugas ||
+                r.petugas_username === petugas ||
+                reporter === petugas
+            );
         }
-        if (dateTo) {
-            const rDate = (r.tanggal || r.createdAt || '').substring(0, 10);
-            match = match && rDate <= dateTo;
-        }
+        const rDate = (getReportTime(r) || '').substring(0, 10);
+        if (dateFrom) match = match && rDate >= dateFrom;
+        if (dateTo) match = match && rDate <= dateTo;
         return match;
     });
 
@@ -856,40 +972,55 @@ function renderReportsTable() {
     const start = (page - 1) * perPage;
     const end = start + perPage;
     const pageData = data.slice(start, end);
+    const allowDelete = canDeleteReports();
 
     if (pageData.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="9" class="px-4 py-8 text-center text-gray-400">Tidak ada laporan ditemukan</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" class="px-4 py-8 text-center text-slate-400">Tidak ada laporan ditemukan</td></tr>';
         updateReportsPagination(0, 0, 0);
         return;
     }
 
     tbody.innerHTML = pageData.map((r, i) => {
-        const id = r.id || r._id;
+        const id = String(r.id || r._id);
         const isSelected = AdminState.selectedReports.has(id);
+        const reporter = getReportReporter(r);
+        const tlStatus = r.tindak_lanjut_status || 'belum';
+        const tlBadge = r.status === 'temuan'
+            ? (tlStatus === 'selesai'
+                ? '<span class="block mt-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">✔️ Selesai TL</span>'
+                : tlStatus === 'proses'
+                    ? '<span class="block mt-1 text-[10px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded">🔧 Diproses</span>'
+                    : '<span class="block mt-1 text-[10px] font-bold text-red-700 bg-red-50 px-1.5 py-0.5 rounded">⏳ Belum TL</span>')
+            : '';
+
         return `
-            <tr class="border-t border-gray-50 hover:bg-gray-50 transition-colors ${isSelected ? 'bg-blue-50' : ''}">
-                <td class="px-4 py-3">
-                    <input type="checkbox" class="report-checkbox rounded" value="${id}" ${isSelected ? 'checked' : ''} onchange="toggleReportSelect('${id}')">
+            <tr class="border-t border-slate-100 hover:bg-slate-50 transition-colors cursor-pointer ${isSelected ? 'bg-blue-50' : ''}" onclick="showReportDetail('${id}')">
+                <td class="px-3 py-3 no-print" onclick="event.stopPropagation()">
+                    ${allowDelete ? `<input type="checkbox" class="report-checkbox rounded" value="${id}" ${isSelected ? 'checked' : ''} onchange="toggleReportSelect('${id}')">` : '—'}
                 </td>
-                <td class="px-4 py-3 text-sm text-gray-500">${start + i + 1}</td>
-                <td class="px-4 py-3 text-sm text-gray-600 whitespace-nowrap">${formatDateTime(r.tanggal || r.createdAt)}</td>
-                <td class="px-4 py-3 text-sm font-medium text-gray-800">${escapeHtml(r.petugas || r.user?.nama || '-')}</td>
-                <td class="px-4 py-3 text-sm text-gray-600">${escapeHtml(r.koridor || '-')}</td>
-                <td class="px-4 py-3 text-sm text-gray-600">${escapeHtml(r.shift || '-')}</td>
-                <td class="px-4 py-3">
-                    <span class="px-2 py-1 rounded-full text-xs font-medium ${r.status === 'aman' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}">
+                <td class="px-3 py-3 text-xs font-semibold text-slate-500">${start + i + 1}</td>
+                <td class="px-3 py-3 text-xs font-medium text-slate-600 whitespace-nowrap">${formatDateTime(getReportTime(r))}</td>
+                <td class="px-3 py-3">
+                    <p class="text-sm font-bold text-slate-900">${escapeHtml(reporter)}</p>
+                    <p class="text-[11px] text-slate-500">@${escapeHtml(r.username || r.petugas_username || '-')}</p>
+                </td>
+                <td class="px-3 py-3">
+                    <p class="text-xs font-bold text-slate-800">${escapeHtml(r.koridor || '-')} • ${escapeHtml(r.shift || '-')}</p>
+                    <p class="text-xs text-slate-600 max-w-[190px] truncate">📍 ${escapeHtml(r.titik || '-')}</p>
+                </td>
+                <td class="px-3 py-3">${renderPhotosThumbCell(r)}</td>
+                <td class="px-3 py-3">${renderGpsCell(r)}</td>
+                <td class="px-3 py-3">
+                    <span class="px-2.5 py-1 rounded-full text-xs font-bold ${r.status === 'aman' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}">
                         ${r.status === 'aman' ? '✅ Aman' : '⚠️ Temuan'}
                     </span>
+                    ${tlBadge}
                 </td>
-                <td class="px-4 py-3 text-sm text-gray-600 max-w-xs truncate">${escapeHtml(r.keterangan || r.catatan || '-')}</td>
-                <td class="px-4 py-3">
+                <td class="px-3 py-3 no-print" onclick="event.stopPropagation()">
                     <div class="flex items-center justify-center gap-1">
-                        <button onclick="showReportDetail('${id}')" class="p-1.5 rounded-lg hover:bg-blue-50 text-blue-600 transition-colors" title="Lihat Detail">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
-                        </button>
-                        <button onclick="deleteReport('${id}')" class="p-1.5 rounded-lg hover:bg-red-50 text-red-600 transition-colors" title="Hapus">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
-                        </button>
+                        <button onclick="showReportDetail('${id}')" class="p-1.5 rounded-lg hover:bg-blue-50 text-blue-600 transition-colors" title="Lihat Detail & Foto Bukti">👁️</button>
+                        <button onclick="shareAdminReportWA('${id}')" class="p-1.5 rounded-lg hover:bg-emerald-50 text-emerald-600 transition-colors" title="Share WA">📲</button>
+                        ${allowDelete ? `<button onclick="deleteReport('${id}')" class="p-1.5 rounded-lg hover:bg-red-50 text-red-600 transition-colors" title="Hapus Laporan">🗑️</button>` : ''}
                     </div>
                 </td>
             </tr>
@@ -902,31 +1033,18 @@ function renderReportsTable() {
 function updateReportsPagination(total, from, to) {
     const info = document.getElementById('reports-pagination-info');
     const buttons = document.getElementById('reports-pagination-buttons');
-
-    if (info) {
-        info.textContent = total > 0 ? `Menampilkan ${from}-${to} dari ${total} laporan` : 'Tidak ada laporan';
-    }
+    if (info) info.textContent = total > 0 ? `Menampilkan ${from}-${to} dari ${total} laporan` : 'Tidak ada laporan';
 
     if (buttons) {
         const totalPages = Math.ceil(total / AdminState.reportsPerPage);
         let html = '';
-
         if (totalPages > 1) {
-            // Prev
-            html += `<button onclick="changeReportsPage(${AdminState.reportsPage - 1})" class="px-3 py-1.5 rounded-lg text-sm ${AdminState.reportsPage === 1 ? 'text-gray-300 cursor-not-allowed' : 'text-gray-600 hover:bg-gray-100'}" ${AdminState.reportsPage === 1 ? 'disabled' : ''}>&laquo;</button>`;
-
-            // Page numbers
-            const startPage = Math.max(1, AdminState.reportsPage - 2);
-            const endPage = Math.min(totalPages, AdminState.reportsPage + 2);
-
-            for (let i = startPage; i <= endPage; i++) {
-                html += `<button onclick="changeReportsPage(${i})" class="px-3 py-1.5 rounded-lg text-sm font-medium ${i === AdminState.reportsPage ? 'bg-primary text-white' : 'text-gray-600 hover:bg-gray-100'}">${i}</button>`;
+            html += `<button onclick="changeReportsPage(${AdminState.reportsPage - 1})" class="px-3 py-1.5 rounded-lg text-sm ${AdminState.reportsPage === 1 ? 'text-slate-300 cursor-not-allowed' : 'text-slate-600 hover:bg-slate-100'}" ${AdminState.reportsPage === 1 ? 'disabled' : ''}>&laquo;</button>`;
+            for (let i = Math.max(1, AdminState.reportsPage - 2); i <= Math.min(totalPages, AdminState.reportsPage + 2); i++) {
+                html += `<button onclick="changeReportsPage(${i})" class="px-3 py-1.5 rounded-lg text-sm font-bold ${i === AdminState.reportsPage ? 'bg-primary text-white' : 'text-slate-600 hover:bg-slate-100'}">${i}</button>`;
             }
-
-            // Next
-            html += `<button onclick="changeReportsPage(${AdminState.reportsPage + 1})" class="px-3 py-1.5 rounded-lg text-sm ${AdminState.reportsPage === totalPages ? 'text-gray-300 cursor-not-allowed' : 'text-gray-600 hover:bg-gray-100'}" ${AdminState.reportsPage === totalPages ? 'disabled' : ''}>&raquo;</button>`;
+            html += `<button onclick="changeReportsPage(${AdminState.reportsPage + 1})" class="px-3 py-1.5 rounded-lg text-sm ${AdminState.reportsPage === totalPages ? 'text-slate-300 cursor-not-allowed' : 'text-slate-600 hover:bg-slate-100'}" ${AdminState.reportsPage === totalPages ? 'disabled' : ''}>&raquo;</button>`;
         }
-
         buttons.innerHTML = html;
     }
 }
@@ -936,102 +1054,60 @@ function changeReportsPage(page) {
     if (page < 1 || page > totalPages) return;
     AdminState.reportsPage = page;
     renderReportsTable();
-    // Scroll to top of table
-    document.getElementById('page-reports')?.scrollIntoView({ behavior: 'smooth' });
 }
 
 function toggleReportSelect(id) {
-    if (AdminState.selectedReports.has(id)) {
-        AdminState.selectedReports.delete(id);
-    } else {
-        AdminState.selectedReports.add(id);
-    }
+    if (AdminState.selectedReports.has(id)) AdminState.selectedReports.delete(id);
+    else AdminState.selectedReports.add(id);
     updateDeleteSelectedButton();
 }
 
 function toggleSelectAllReports() {
     const selectAll = document.getElementById('select-all-reports');
-    const checkboxes = document.querySelectorAll('.report-checkbox');
-
-    if (selectAll?.checked) {
-        checkboxes.forEach(cb => {
-            cb.checked = true;
-            AdminState.selectedReports.add(cb.value);
-        });
-    } else {
-        checkboxes.forEach(cb => {
-            cb.checked = false;
-            AdminState.selectedReports.delete(cb.value);
-        });
-    }
+    document.querySelectorAll('.report-checkbox').forEach(cb => {
+        cb.checked = !!selectAll?.checked;
+        if (selectAll?.checked) AdminState.selectedReports.add(cb.value);
+        else AdminState.selectedReports.delete(cb.value);
+    });
     updateDeleteSelectedButton();
 }
 
 function updateDeleteSelectedButton() {
     const btn = document.getElementById('btn-delete-selected');
-    if (btn) {
-        if (AdminState.selectedReports.size > 0) {
-            btn.classList.remove('hidden');
-            btn.classList.add('flex');
-            btn.innerHTML = `
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
-                Hapus Terpilih (${AdminState.selectedReports.size})
-            `;
-        } else {
-            btn.classList.add('hidden');
-            btn.classList.remove('flex');
-        }
+    if (!btn) return;
+    if (canDeleteReports() && AdminState.selectedReports.size > 0) {
+        btn.classList.remove('hidden');
+        btn.classList.add('flex');
+        btn.textContent = `🗑️ Hapus Terpilih (${AdminState.selectedReports.size})`;
+    } else {
+        btn.classList.add('hidden');
+        btn.classList.remove('flex');
     }
 }
 
 async function deleteSelectedReports() {
-    if (AdminState.selectedReports.size === 0) return;
-
-    const confirmed = await showConfirmDialog(
-        'Hapus Laporan Terpilih',
-        `Apakah Anda yakin ingin menghapus ${AdminState.selectedReports.size} laporan? Tindakan ini tidak dapat dibatalkan.`,
-        'Hapus Semua',
-        'bg-red-600 hover:bg-red-700'
-    );
-
+    if (!canDeleteReports() || AdminState.selectedReports.size === 0) return;
+    const confirmed = await showConfirmDialog('Hapus Laporan Terpilih', `Hapus ${AdminState.selectedReports.size} laporan secara permanen?`);
     if (!confirmed) return;
 
-    try {
-        const ids = Array.from(AdminState.selectedReports);
-        let successCount = 0;
-        let errorCount = 0;
-
-        for (const id of ids) {
-            try {
-                await apiCall('DELETE', `/api/laporan/${id}`);
-                successCount++;
-            } catch {
-                errorCount++;
-            }
-        }
-
-        AdminState.selectedReports.clear();
-
-        if (errorCount > 0) {
-            showToast(`${successCount} berhasil dihapus, ${errorCount} gagal`, 'warning');
-        } else {
-            showToast(`${successCount} laporan berhasil dihapus`, 'success');
-        }
-
-        await loadReports();
-    } catch (err) {
-        showToast('Gagal menghapus laporan', 'error');
+    let ok = 0;
+    for (const id of Array.from(AdminState.selectedReports)) {
+        try {
+            await apiCall('DELETE', `/api/laporan/${id}`);
+            ok++;
+        } catch { /* ignore */ }
     }
+    AdminState.selectedReports.clear();
+    showToast(`${ok} laporan berhasil dihapus`, 'success');
+    await loadReports();
 }
 
 async function deleteReport(id) {
-    const confirmed = await showConfirmDialog(
-        'Hapus Laporan',
-        'Apakah Anda yakin ingin menghapus laporan ini? Tindakan ini tidak dapat dibatalkan.',
-        'Hapus',
-        'bg-red-600 hover:bg-red-700'
-    );
-
+    if (!canDeleteReports()) {
+        showToast('Hanya Super Admin yang berhak menghapus laporan.', 'warning');
+        return;
+    }
+    const confirmed = await showConfirmDialog('Hapus Laporan', 'Apakah Anda yakin ingin menghapus laporan ini secara permanen?');
     if (!confirmed) return;
 
     try {
@@ -1043,28 +1119,27 @@ async function deleteReport(id) {
     }
 }
 
-// Report Detail Modal
+// ============================================================
+// REPORT DETAIL MODAL (WITH PHOTO GALLERY, REPORTER, GPS & TINDAK LANJUT)
+// ============================================================
 async function showReportDetail(id) {
     const modal = document.getElementById('modal-report-detail');
     const content = document.getElementById('report-detail-content');
     if (!modal || !content) return;
 
     modal.classList.remove('hidden');
-    content.innerHTML = '<div class="text-center py-8"><svg class="w-8 h-8 inline spinner text-primary" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg></div>';
+    content.innerHTML = '<div class="text-center py-8 text-slate-400">Memuat detail laporan...</div>';
 
-    // Find report in local state first
-    const report = AdminState.reports.find(r => (r.id || r._id) === id);
-
-    if (report) {
-        renderReportDetail(report);
-    } else {
-        try {
-            const result = await apiCall('GET', `/api/laporan/${id}`);
-            const r = result?.data || result;
-            renderReportDetail(r);
-        } catch (err) {
-            content.innerHTML = '<p class="text-red-400 text-center py-8">Gagal memuat detail laporan</p>';
+    try {
+        let report = AdminState.reports.find(r => String(r.id || r._id) === String(id));
+        if (!report) {
+            const res = await apiCall('GET', `/api/laporan/${id}`);
+            report = res?.data || res;
         }
+        AdminState.currentDetailReport = report;
+        renderReportDetail(report);
+    } catch (err) {
+        content.innerHTML = '<p class="text-red-500 text-center py-8 font-bold">Gagal memuat detail laporan</p>';
     }
 }
 
@@ -1072,54 +1147,154 @@ function renderReportDetail(r) {
     const content = document.getElementById('report-detail-content');
     if (!content || !r) return;
 
+    const reporter = getReportReporter(r);
+    const username = r.username || r.petugas_username || '-';
+    const phone = r.no_hp_petugas || '';
+    const waNumber = phone ? phone.replace(/^0/, '62').replace(/\D/g, '') : '';
+    const photos = getReportPhotos(r);
+    const rid = r.id || r._id;
+
+    let items = [];
+    try {
+        items = Array.isArray(r.items_cek) ? r.items_cek : JSON.parse(r.items_cek || '[]');
+    } catch {
+        items = r.items_cek ? [String(r.items_cek)] : [];
+    }
+
+    const hasGps = r.gps_lat && Number(r.gps_lat) !== 0 && !r.gps_dilewati;
+    const mapsUrl = hasGps ? `https://www.google.com/maps?q=${r.gps_lat},${r.gps_lng}` : '';
+
+    const photosHtml = photos.length > 0
+        ? `<div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 mt-2">
+            ${photos.map((src, idx) => `
+                <div class="relative group cursor-pointer" onclick="openAdminLightboxByReport('${rid}', ${idx})">
+                    <img src="${src}" alt="Bukti ${idx + 1}" class="w-full h-32 object-cover rounded-xl border border-slate-200 shadow-sm group-hover:opacity-90 transition">
+                    <span class="absolute bottom-1.5 right-1.5 bg-black/70 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">🔍 Foto ${idx + 1}</span>
+                </div>
+            `).join('')}
+           </div>`
+        : '<p class="text-xs text-slate-400 italic mt-1">Tidak ada foto bukti terlampir.</p>';
+
     const statusBadge = r.status === 'aman'
-        ? '<span class="px-3 py-1 rounded-full text-sm font-medium bg-green-100 text-green-700">✅ Aman</span>'
-        : '<span class="px-3 py-1 rounded-full text-sm font-medium bg-red-100 text-red-700">⚠️ Temuan</span>';
+        ? '<span class="px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-100 text-emerald-800">✅ KONDISI AMAN</span>'
+        : '<span class="px-3 py-1 rounded-full text-xs font-extrabold bg-red-100 text-red-800">⚠️ ADA TEMUAN</span>';
 
     content.innerHTML = `
         <div class="space-y-4">
-            <div class="flex items-center justify-between">
-                <span class="text-sm text-gray-500">Status</span>
+            <!-- Top Badges -->
+            <div class="flex flex-wrap items-center justify-between gap-2">
                 ${statusBadge}
-            </div>
-            <div class="grid grid-cols-2 gap-4">
-                <div>
-                    <p class="text-xs text-gray-500 mb-1">Tanggal/Waktu</p>
-                    <p class="text-sm font-medium text-gray-800">${formatDateTime(r.tanggal || r.createdAt)}</p>
-                </div>
-                <div>
-                    <p class="text-xs text-gray-500 mb-1">Petugas</p>
-                    <p class="text-sm font-medium text-gray-800">${escapeHtml(r.petugas || r.user?.nama || '-')}</p>
-                </div>
-                <div>
-                    <p class="text-xs text-gray-500 mb-1">Koridor</p>
-                    <p class="text-sm font-medium text-gray-800">${escapeHtml(r.koridor || '-')}</p>
-                </div>
-                <div>
-                    <p class="text-xs text-gray-500 mb-1">Shift</p>
-                    <p class="text-sm font-medium text-gray-800">${escapeHtml(r.shift || '-')}</p>
-                </div>
-                <div>
-                    <p class="text-xs text-gray-500 mb-1">Lokasi / Halte</p>
-                    <p class="text-sm font-medium text-gray-800">${escapeHtml(r.lokasi || r.halte || '-')}</p>
-                </div>
-                <div>
-                    <p class="text-xs text-gray-500 mb-1">Bus / Armada</p>
-                    <p class="text-sm font-medium text-gray-800">${escapeHtml(r.bus || r.armada || '-')}</p>
+                <div class="flex gap-2">
+                    <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700">Kondisi: ${escapeHtml(r.kondisi || 'Baik')}</span>
+                    <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800">Prioritas: ${escapeHtml(r.prioritas || 'Sedang')}</span>
                 </div>
             </div>
+
+            <!-- Pengirim / Petugas Box -->
+            <div class="bg-blue-50/70 border border-blue-200 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-full bg-blue-600 text-white flex items-center justify-center font-extrabold text-base shrink-0">
+                        ${escapeHtml(reporter.charAt(0).toUpperCase())}
+                    </div>
+                    <div>
+                        <p class="text-[11px] font-bold text-blue-700 uppercase">Pengirim Laporan Patroli</p>
+                        <p class="text-sm font-extrabold text-slate-900">${escapeHtml(reporter)} <span class="text-xs font-normal text-slate-500">(@${escapeHtml(username)})</span></p>
+                        <p class="text-xs text-slate-600 mt-0.5">🕒 ${formatDateTime(getReportTime(r))} • Shift ${escapeHtml(r.shift || '-')} (${escapeHtml(r.jam_shift || '-')})</p>
+                    </div>
+                </div>
+                ${waNumber ? `<a href="https://wa.me/${waNumber}" target="_blank" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold whitespace-nowrap text-center">💬 Chat WA Petugas</a>` : ''}
+            </div>
+
+            <!-- Koridor & Titik -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                    <p class="text-[11px] font-bold text-slate-500 uppercase">Koridor / Area</p>
+                    <p class="text-sm font-extrabold text-slate-900 mt-0.5">${escapeHtml(r.koridor || '-')}</p>
+                </div>
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                    <p class="text-[11px] font-bold text-slate-500 uppercase">Titik Pengecekan</p>
+                    <p class="text-sm font-extrabold text-slate-900 mt-0.5">📍 ${escapeHtml(r.titik || '-')}</p>
+                </div>
+            </div>
+
+            <!-- GPS Evidence Box -->
+            <div class="${hasGps ? 'bg-emerald-50 border-emerald-200' : 'bg-amber-50 border-amber-200'} border rounded-xl p-3.5">
+                <p class="text-[11px] font-bold uppercase ${hasGps ? 'text-emerald-800' : 'text-amber-800'}">📍 Bukti Kehadiran GPS</p>
+                ${hasGps
+                    ? `<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mt-1">
+                        <div>
+                            <p class="text-sm font-extrabold text-slate-900">${Number(r.gps_lat).toFixed(6)}, ${Number(r.gps_lng).toFixed(6)}</p>
+                            <p class="text-xs text-slate-600">Akurasi ±${Math.round(r.gps_akurasi || 0)} meter</p>
+                        </div>
+                        <div class="flex gap-2">
+                            <a href="${mapsUrl}" target="_blank" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold">🗺️ Buka Google Maps</a>
+                            <button onclick="navigator.clipboard.writeText('${mapsUrl}').then(() => showToast('Link Maps dicopy!', 'success'))" class="px-3 py-2 bg-white border border-emerald-300 text-emerald-800 rounded-xl text-xs font-bold">📋 Copy Pin</button>
+                        </div>
+                       </div>`
+                    : '<p class="text-xs font-bold text-amber-800 mt-1">⏭️ GPS dilewati oleh petugas saat pengiriman laporan.</p>'
+                }
+            </div>
+
+            <!-- Items Cek & Catatan -->
             <div>
-                <p class="text-xs text-gray-500 mb-1">Keterangan</p>
-                <p class="text-sm text-gray-800 bg-gray-50 rounded-lg p-3">${escapeHtml(r.keterangan || r.catatan || 'Tidak ada keterangan')}</p>
-            </div>
-            ${r.foto || r.image ? `
-                <div>
-                    <p class="text-xs text-gray-500 mb-1">Foto</p>
-                    <img src="${r.foto || r.image}" alt="Foto laporan" class="rounded-lg max-h-64 object-cover w-full">
+                <p class="text-xs font-bold text-slate-600 uppercase mb-1.5">🔍 Item Pengecekan</p>
+                <div class="flex flex-wrap gap-1.5">
+                    ${items.length ? items.map(it => `<span class="bg-blue-50 text-blue-800 border border-blue-200 px-2.5 py-1 rounded-full text-xs font-bold">✅ ${escapeHtml(it)}</span>`).join('') : '<span class="text-xs text-slate-400">-</span>'}
                 </div>
-            ` : ''}
+            </div>
+
+            <div>
+                <p class="text-xs font-bold text-slate-600 uppercase mb-1">📝 Catatan Petugas</p>
+                <p class="text-sm text-slate-800 bg-slate-50 border border-slate-200 rounded-xl p-3 font-medium">${escapeHtml(r.catatan || r.keterangan || 'Tidak ada catatan')}</p>
+            </div>
+
+            <!-- Galeri Foto Bukti -->
+            <div>
+                <p class="text-xs font-bold text-slate-600 uppercase">📷 Foto Bukti Lapangan (${photos.length} foto - klik untuk perbesar)</p>
+                ${photosHtml}
+            </div>
+
+            <!-- Verifikasi / Tindak Lanjut -->
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+                <p class="text-xs font-extrabold text-slate-800 uppercase mb-2">🔧 Tindak Lanjut & Verifikasi Pengawas</p>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <select id="tl-status-select" class="px-3 py-2 border border-slate-300 rounded-xl text-xs font-bold bg-white">
+                        <option value="belum" ${r.tindak_lanjut_status === 'belum' ? 'selected' : ''}>⏳ Belum Ditangani</option>
+                        <option value="proses" ${r.tindak_lanjut_status === 'proses' ? 'selected' : ''}>🔧 Sedang Diproses</option>
+                        <option value="selesai" ${r.tindak_lanjut_status === 'selesai' ? 'selected' : ''}>✅ Selesai Ditindaklanjuti</option>
+                    </select>
+                    <input type="text" id="tl-catatan-input" value="${escapeHtml(r.tindak_lanjut_catatan || '')}" placeholder="Catatan tindak lanjut..." class="sm:col-span-2 px-3 py-2 border border-slate-300 rounded-xl text-xs bg-white">
+                </div>
+                <div class="flex items-center justify-between mt-2">
+                    <p class="text-[11px] text-slate-500">${r.tindak_lanjut_oleh ? `Terakhir diperbarui oleh: ${escapeHtml(r.tindak_lanjut_oleh)}` : 'Belum diverifikasi'}</p>
+                    <button onclick="saveTindakLanjut('${rid}')" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold">💾 Simpan Verifikasi</button>
+                </div>
+            </div>
+
+            <!-- Share Actions -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2">
+                <button onclick="shareAdminReportWA('${rid}')" class="px-4 py-3 bg-[#25D366] hover:bg-emerald-500 text-slate-900 rounded-xl text-sm font-extrabold shadow-sm">
+                    📲 Share Laporan + Foto + GPS ke WA
+                </button>
+                <button onclick="closeReportDetailModal()" class="px-4 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-sm font-bold">
+                    Tutup
+                </button>
+            </div>
         </div>
     `;
+}
+
+async function saveTindakLanjut(id) {
+    const status = document.getElementById('tl-status-select')?.value || 'selesai';
+    const catatan = document.getElementById('tl-catatan-input')?.value.trim() || '';
+    try {
+        await apiCall('PUT', `/api/laporan/${id}/tindak-lanjut`, { status, catatan });
+        showToast('Status tindak lanjut berhasil disimpan!', 'success');
+        await loadReports();
+        showReportDetail(id);
+    } catch (err) {
+        showToast(err.message || 'Gagal menyimpan tindak lanjut', 'error');
+    }
 }
 
 function closeReportDetailModal() {
@@ -1127,67 +1302,202 @@ function closeReportDetailModal() {
 }
 
 // ============================================================
-// STATISTICS
+// LIGHTBOX & WHATSAPP SHARING WITH PHOTO FILES FOR ADMIN
+// ============================================================
+function openAdminLightboxByReport(id, idx = 0) {
+    const r = AdminState.reports.find(x => String(x.id || x._id) === String(id)) || AdminState.currentDetailReport;
+    if (!r) return;
+    const photos = getReportPhotos(r);
+    if (!photos.length) return;
+    AdminState.lightboxPhotos = photos;
+    AdminState.lightboxIdx = idx;
+    AdminState.lightboxTitle = `${getReportReporter(r)} • ${r.koridor || ''}`;
+    renderAdminLightbox();
+    document.getElementById('admin-lightbox')?.classList.remove('hidden');
+}
+
+function renderAdminLightbox() {
+    const photos = AdminState.lightboxPhotos;
+    if (!photos.length) return;
+    document.getElementById('admin-lightbox-img').src = photos[AdminState.lightboxIdx];
+    document.getElementById('admin-lightbox-counter').textContent = `${AdminState.lightboxIdx + 1} / ${photos.length}`;
+    document.getElementById('admin-lightbox-caption').textContent = `${AdminState.lightboxTitle} • Foto ${AdminState.lightboxIdx + 1}`;
+}
+
+function nextAdminFoto() {
+    if (!AdminState.lightboxPhotos.length) return;
+    AdminState.lightboxIdx = (AdminState.lightboxIdx + 1) % AdminState.lightboxPhotos.length;
+    renderAdminLightbox();
+}
+
+function prevAdminFoto() {
+    if (!AdminState.lightboxPhotos.length) return;
+    AdminState.lightboxIdx = (AdminState.lightboxIdx - 1 + AdminState.lightboxPhotos.length) % AdminState.lightboxPhotos.length;
+    renderAdminLightbox();
+}
+
+function closeAdminLightbox() {
+    document.getElementById('admin-lightbox')?.classList.add('hidden');
+}
+
+function downloadAdminFoto() {
+    if (!AdminState.lightboxPhotos.length) return;
+    const a = document.createElement('a');
+    a.href = AdminState.lightboxPhotos[AdminState.lightboxIdx];
+    a.download = `bukti-patroli-${AdminState.lightboxIdx + 1}.jpg`;
+    a.click();
+}
+
+async function shareAdminReportWA(id) {
+    const r = AdminState.reports.find(x => String(x.id || x._id) === String(id)) || AdminState.currentDetailReport;
+    if (!r) return;
+
+    const reporter = getReportReporter(r);
+    const hasGps = r.gps_lat && Number(r.gps_lat) !== 0 && !r.gps_dilewati;
+    const gpsLink = hasGps ? `https://www.google.com/maps?q=${r.gps_lat},${r.gps_lng}` : '-';
+    const photos = getReportPhotos(r);
+
+    const text = `🛡️ *TRANS BANYUMAS - LAPORAN PATROLI*
+━━━━━━━━━━━━━━
+👤 *Petugas:* ${reporter} (@${r.username || '-'})
+🛡️ *Koridor:* ${r.koridor || '-'} (${r.shift || '-'})
+📍 *Titik:* ${r.titik || '-'}
+🕒 *Waktu:* ${formatDateTime(getReportTime(r))}
+🗺️ *GPS Maps:* ${gpsLink}
+✅ *Status:* ${r.status === 'aman' ? 'AMAN ✅' : 'TEMUAN ⚠️'}
+📝 *Catatan:* ${r.catatan || '-'}
+📷 *Foto Bukti:* ${photos.length} foto
+━━━━━━━━━━━━━━`;
+
+    try { await navigator.clipboard.writeText(text); } catch { /* ignore */ }
+
+    if (photos.length && navigator.canShare) {
+        try {
+            const files = [];
+            for (let i = 0; i < photos.length; i++) {
+                const res = await fetch(photos[i]);
+                const blob = await res.blob();
+                files.push(new File([blob], `bukti-patroli-${i + 1}.jpg`, { type: blob.type || 'image/jpeg' }));
+            }
+            if (navigator.canShare({ files })) {
+                await navigator.share({ title: 'Laporan Patroli Trans Banyumas', text, files });
+                return;
+            }
+        } catch (err) {
+            if (err.name === 'AbortError') return;
+        }
+    }
+
+    // Desktop fallback: download photos + open WhatsApp Web
+    if (photos.length > 0) {
+        showToast('Teks dicopy! Membuka WhatsApp & mengunduh foto bukti untuk dilampirkan...', 'info', 4500);
+        const a = document.createElement('a');
+        a.href = photos[0];
+        a.download = `bukti-patroli-${ridSafe(r.id)}.jpg`;
+        a.click();
+    }
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+}
+
+function ridSafe(id) { return String(id || Date.now()).replace(/[^a-zA-Z0-9]/g, ''); }
+
+// ============================================================
+// STATISTICS & REKAP GALERI
 // ============================================================
 async function loadStats() {
-    const monthInput = document.getElementById('stats-month');
-    const bulan = monthInput?.value;
-
+    const bulan = document.getElementById('stats-month')?.value;
     if (!bulan) return;
 
-    try {
-        const result = await apiCall('GET', `/api/laporan/stats/monthly`, { bulan });
-        const stats = result?.data || result || {};
+    const [tahun, blnNum] = bulan.split('-');
 
+    try {
+        const [statsRes, reportsRes] = await Promise.all([
+            apiCall('GET', '/api/laporan/stats/monthly', { bulan: blnNum, tahun }),
+            apiCall('GET', '/api/laporan', { limit: 200 }),
+        ]);
+
+        const stats = statsRes?.data || {};
         document.getElementById('stats-total').textContent = stats.total ?? 0;
         document.getElementById('stats-aman').textContent = stats.aman ?? 0;
         document.getElementById('stats-temuan').textContent = stats.temuan ?? 0;
 
-        // Corridor breakdown
-        renderCorridorBreakdown(stats.perKoridor || stats.corridors || []);
+        renderCorridorBreakdown(stats.perKoridor || stats.byKoridor || []);
+        renderOfficerBreakdown(stats.perPetugas || stats.byUser || []);
 
-        // Officer breakdown
-        renderOfficerBreakdown(stats.perPetugas || stats.officers || []);
-
+        const allReports = Array.isArray(reportsRes?.data) ? reportsRes.data : AdminState.reports;
+        AdminState.reports = allReports;
+        const monthReports = allReports.filter(r => (getReportTime(r) || '').startsWith(bulan));
+        renderStatsPhotoGallery(monthReports);
     } catch (err) {
         console.error('Load stats error:', err);
-        // Show zeros on error
-        document.getElementById('stats-total').textContent = '0';
-        document.getElementById('stats-aman').textContent = '0';
-        document.getElementById('stats-temuan').textContent = '0';
-        document.getElementById('stats-corridor-breakdown').innerHTML = '<p class="text-gray-400 text-sm text-center py-4">Data tidak tersedia</p>';
-        document.getElementById('stats-officer-breakdown').innerHTML = '<p class="text-gray-400 text-sm text-center py-4">Data tidak tersedia</p>';
     }
+}
+
+function renderStatsPhotoGallery(reports) {
+    const box = document.getElementById('stats-photo-gallery');
+    if (!box) return;
+    if (!reports.length) {
+        box.innerHTML = '<p class="text-slate-400 text-sm col-span-full text-center py-6">Belum ada laporan pada bulan ini</p>';
+        return;
+    }
+
+    box.innerHTML = reports.map(r => {
+        const id = r.id || r._id;
+        const reporter = getReportReporter(r);
+        const photos = getReportPhotos(r);
+        const cover = photos[0];
+        const hasGps = r.gps_lat && Number(r.gps_lat) !== 0 && !r.gps_dilewati;
+
+        return `
+            <div onclick="showReportDetail('${id}')" class="border border-slate-200 rounded-2xl overflow-hidden bg-white hover:shadow-md transition cursor-pointer flex flex-col">
+                ${cover
+                    ? `<div class="relative h-36 bg-slate-100">
+                        <img src="${cover}" class="w-full h-full object-cover">
+                        <span class="absolute top-2 right-2 bg-black/70 text-white text-[11px] font-bold px-2 py-0.5 rounded-full">📷 ${photos.length} foto</span>
+                        <span class="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[11px] font-bold ${r.status === 'aman' ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white'}">${r.status === 'aman' ? '✅ Aman' : '⚠️ Temuan'}</span>
+                       </div>`
+                    : `<div class="h-24 bg-slate-100 flex items-center justify-center text-slate-400 text-xs font-semibold">Tanpa Foto</div>`
+                }
+                <div class="p-3 flex-1 flex flex-col justify-between">
+                    <div>
+                        <p class="text-xs font-extrabold text-blue-700">${escapeHtml(r.koridor || '-')} • ${escapeHtml(r.shift || '-')}</p>
+                        <p class="text-sm font-extrabold text-slate-900 mt-0.5 truncate">📍 ${escapeHtml(r.titik || '-')}</p>
+                        <p class="text-xs font-semibold text-slate-700 mt-1">👤 Pengirim: ${escapeHtml(reporter)}</p>
+                        <p class="text-[11px] text-slate-500 mt-0.5">🕒 ${formatDateTime(getReportTime(r))}</p>
+                    </div>
+                    <div class="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
+                        <span>${hasGps ? '🗺️ GPS Terverifikasi' : '⏭️ Tanpa GPS'}</span>
+                        <span class="font-bold text-primary">Lihat Detail →</span>
+                    </div>
+                </div>
+            </div>
+        `;
+    }).join('');
 }
 
 function renderCorridorBreakdown(data) {
     const container = document.getElementById('stats-corridor-breakdown');
     if (!container) return;
-
     if (!Array.isArray(data) || data.length === 0) {
-        container.innerHTML = '<p class="text-gray-400 text-sm text-center py-4">Tidak ada data koridor</p>';
+        container.innerHTML = '<p class="text-slate-400 text-sm text-center py-4">Tidak ada data koridor bulan ini</p>';
         return;
     }
 
     const maxTotal = Math.max(...data.map(d => d.total || 0), 1);
-
     container.innerHTML = data.map(d => {
-        const total = d.total || 0;
-        const aman = d.aman || 0;
-        const temuan = d.temuan || 0;
-        const pct = Math.round((total / maxTotal) * 100);
+        const pct = Math.round(((d.total || 0) / maxTotal) * 100);
         return `
-            <div class="p-3 bg-gray-50 rounded-lg">
+            <div class="p-3 bg-slate-50 rounded-xl border border-slate-100">
                 <div class="flex items-center justify-between mb-2">
-                    <span class="text-sm font-medium text-gray-700">${escapeHtml(d.koridor || d.nama || '-')}</span>
-                    <span class="text-sm font-bold text-gray-800">${total}</span>
+                    <span class="text-sm font-bold text-slate-800">${escapeHtml(d.koridor || d.nama || '-')}</span>
+                    <span class="text-sm font-extrabold text-slate-900">${d.total || 0}</span>
                 </div>
-                <div class="w-full bg-gray-200 rounded-full h-2 mb-1.5">
+                <div class="w-full bg-slate-200 rounded-full h-2 mb-1.5">
                     <div class="h-2 rounded-full bg-primary transition-all" style="width: ${pct}%"></div>
                 </div>
-                <div class="flex gap-3 text-xs text-gray-500">
-                    <span>✅ Aman: ${aman}</span>
-                    <span>⚠️ Temuan: ${temuan}</span>
+                <div class="flex gap-3 text-xs font-semibold text-slate-600">
+                    <span>✅ Aman: ${d.aman || 0}</span>
+                    <span>⚠️ Temuan: ${d.temuan || 0}</span>
                 </div>
             </div>
         `;
@@ -1197,35 +1507,30 @@ function renderCorridorBreakdown(data) {
 function renderOfficerBreakdown(data) {
     const container = document.getElementById('stats-officer-breakdown');
     if (!container) return;
-
     if (!Array.isArray(data) || data.length === 0) {
-        container.innerHTML = '<p class="text-gray-400 text-sm text-center py-4">Tidak ada data petugas</p>';
+        container.innerHTML = '<p class="text-slate-400 text-sm text-center py-4">Tidak ada data pengirim bulan ini</p>';
         return;
     }
 
     const maxTotal = Math.max(...data.map(d => d.total || 0), 1);
-
     container.innerHTML = data.map(d => {
-        const total = d.total || 0;
-        const aman = d.aman || 0;
-        const temuan = d.temuan || 0;
-        const pct = Math.round((total / maxTotal) * 100);
-        const initial = (d.nama || d.petugas || '?').charAt(0).toUpperCase();
-
+        const pct = Math.round(((d.total || 0) / maxTotal) * 100);
+        const name = d.nama_lengkap || d.nama || d.petugas || '-';
+        const initial = name.charAt(0).toUpperCase();
         return `
-            <div class="flex items-center gap-3 p-3 bg-gray-50 rounded-lg">
-                <div class="w-9 h-9 rounded-full bg-primary/10 text-primary flex-shrink-0 flex items-center justify-center text-sm font-bold">${initial}</div>
+            <div class="flex items-center gap-3 p-3 bg-slate-50 rounded-xl border border-slate-100">
+                <div class="w-9 h-9 rounded-full bg-blue-100 text-blue-700 flex-shrink-0 flex items-center justify-center text-sm font-extrabold">${initial}</div>
                 <div class="flex-1 min-w-0">
                     <div class="flex items-center justify-between mb-1">
-                        <span class="text-sm font-medium text-gray-700 truncate">${escapeHtml(d.nama || d.petugas || '-')}</span>
-                        <span class="text-sm font-bold text-gray-800">${total}</span>
+                        <span class="text-sm font-bold text-slate-800 truncate">${escapeHtml(name)}</span>
+                        <span class="text-sm font-extrabold text-slate-900">${d.total || 0}</span>
                     </div>
-                    <div class="w-full bg-gray-200 rounded-full h-1.5">
-                        <div class="h-1.5 rounded-full bg-green-500 transition-all" style="width: ${pct}%"></div>
+                    <div class="w-full bg-slate-200 rounded-full h-1.5">
+                        <div class="h-1.5 rounded-full bg-emerald-500 transition-all" style="width: ${pct}%"></div>
                     </div>
-                    <div class="flex gap-3 text-xs text-gray-500 mt-1">
-                        <span>✅ ${aman}</span>
-                        <span>⚠️ ${temuan}</span>
+                    <div class="flex gap-3 text-xs font-semibold text-slate-600 mt-1">
+                        <span>✅ Aman: ${d.aman || 0}</span>
+                        <span>⚠️ Temuan: ${d.temuan || 0}</span>
                     </div>
                 </div>
             </div>
@@ -1234,45 +1539,22 @@ function renderOfficerBreakdown(data) {
 }
 
 // ============================================================
-// AUDIT LOG
+// AUDIT LOG (SUPER ADMIN ONLY)
 // ============================================================
 async function loadAuditLogs() {
+    if (!AdminState.isSuperAdmin) return;
     const tbody = document.getElementById('audit-table-body');
     if (!tbody) return;
-
-    tbody.innerHTML = '<tr><td colspan="5" class="px-4 py-8 text-center text-gray-400"><svg class="w-6 h-6 inline spinner text-primary mr-2" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>Memuat data...</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="5" class="px-4 py-8 text-center text-slate-400">Memuat log...</td></tr>';
 
     try {
-        const filters = getAuditFilters();
-        const result = await apiCall('GET', '/api/audit-log', filters);
-        AdminState.auditLogs = result?.data || result || [];
-
-        if (!Array.isArray(AdminState.auditLogs)) {
-            AdminState.auditLogs = [];
-        }
-
-        AdminState.auditPage = 1;
+        const result = await apiCall('GET', '/api/audit-log', { limit: 200 });
+        AdminState.auditLogs = Array.isArray(result?.data) ? result.data : [];
+        populateAuditUserFilter();
         filterAuditLogs();
     } catch (err) {
-        console.error('Load audit logs error:', err);
-        tbody.innerHTML = '<tr><td colspan="5" class="px-4 py-8 text-center text-red-400">Gagal memuat audit log</td></tr>';
-        showToast('Gagal memuat audit log', 'error');
+        tbody.innerHTML = `<tr><td colspan="5" class="px-4 py-8 text-center text-red-500">${escapeHtml(err.message || 'Gagal memuat audit log')}</td></tr>`;
     }
-}
-
-function getAuditFilters() {
-    const filters = {};
-    const dateFrom = document.getElementById('audit-date-from')?.value;
-    const dateTo = document.getElementById('audit-date-to')?.value;
-    const user = document.getElementById('audit-user-filter')?.value;
-    const action = document.getElementById('audit-action-filter')?.value;
-
-    if (dateFrom) filters.tanggalDari = dateFrom;
-    if (dateTo) filters.tanggalSampai = dateTo;
-    if (user) filters.user = user;
-    if (action) filters.aksi = action;
-
-    return filters;
 }
 
 function filterAuditLogs() {
@@ -1283,16 +1565,11 @@ function filterAuditLogs() {
 
     AdminState.filteredAuditLogs = AdminState.auditLogs.filter(log => {
         let match = true;
-        if (user) match = match && ((log.user || log.username || '') === user || (log.userId || log.user_id || '') === user);
-        if (action) match = match && (log.aksi || log.action || '').toLowerCase().includes(action.toLowerCase());
-        if (dateFrom) {
-            const logDate = (log.waktu || log.createdAt || log.timestamp || '').substring(0, 10);
-            match = match && logDate >= dateFrom;
-        }
-        if (dateTo) {
-            const logDate = (log.waktu || log.createdAt || log.timestamp || '').substring(0, 10);
-            match = match && logDate <= dateTo;
-        }
+        if (user) match = match && ((log.username || '') === user || String(log.user_id || '') === user);
+        if (action) match = match && (log.action || '').toLowerCase().includes(action.toLowerCase());
+        const logDate = (log.created_at || log.createdAt || '').substring(0, 10);
+        if (dateFrom) match = match && logDate >= dateFrom;
+        if (dateTo) match = match && logDate <= dateTo;
         return match;
     });
 
@@ -1312,90 +1589,38 @@ function renderAuditTable() {
     const pageData = data.slice(start, end);
 
     if (pageData.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="5" class="px-4 py-8 text-center text-gray-400">Tidak ada log ditemukan</td></tr>';
-        updateAuditPagination(0, 0, 0);
+        tbody.innerHTML = '<tr><td colspan="5" class="px-4 py-8 text-center text-slate-400">Tidak ada log ditemukan</td></tr>';
         return;
     }
 
-    const actionColors = {
-        login: 'bg-blue-100 text-blue-700',
-        logout: 'bg-gray-100 text-gray-700',
-        create: 'bg-green-100 text-green-700',
-        update: 'bg-yellow-100 text-yellow-700',
-        delete: 'bg-red-100 text-red-700',
-    };
+    tbody.innerHTML = pageData.map(log => `
+        <tr class="border-t border-slate-100 hover:bg-slate-50">
+            <td class="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">${formatDateTime(log.created_at || log.createdAt)}</td>
+            <td class="px-4 py-3 text-sm font-bold text-slate-800">${escapeHtml(log.username || '-')}</td>
+            <td class="px-4 py-3"><span class="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-800">${escapeHtml(log.action || '-')}</span></td>
+            <td class="px-4 py-3 text-xs text-slate-600 max-w-xs truncate font-mono">${escapeHtml(log.detail || '-')}</td>
+            <td class="px-4 py-3 text-xs text-slate-500 font-mono">${escapeHtml(log.ip_address || '-')}</td>
+        </tr>
+    `).join('');
 
-    tbody.innerHTML = pageData.map(log => {
-        const aksi = (log.aksi || log.action || '-').toLowerCase();
-        const colorClass = actionColors[aksi] || 'bg-gray-100 text-gray-700';
-
-        return `
-            <tr class="border-t border-gray-50 hover:bg-gray-50 transition-colors">
-                <td class="px-4 py-3 text-sm text-gray-600 whitespace-nowrap">${formatDateTime(log.waktu || log.createdAt || log.timestamp)}</td>
-                <td class="px-4 py-3 text-sm font-medium text-gray-800">${escapeHtml(log.user || log.username || '-')}</td>
-                <td class="px-4 py-3">
-                    <span class="px-2 py-1 rounded-full text-xs font-medium ${colorClass}">${escapeHtml(log.aksi || log.action || '-')}</span>
-                </td>
-                <td class="px-4 py-3 text-sm text-gray-600 max-w-xs truncate">${escapeHtml(log.detail || log.keterangan || '-')}</td>
-                <td class="px-4 py-3 text-sm text-gray-500 font-mono">${escapeHtml(log.ipAddress || log.ip || '-')}</td>
-            </tr>
-        `;
-    }).join('');
-
-    updateAuditPagination(data.length, start + 1, Math.min(end, data.length));
-}
-
-function updateAuditPagination(total, from, to) {
     const info = document.getElementById('audit-pagination-info');
-    const buttons = document.getElementById('audit-pagination-buttons');
-
-    if (info) {
-        info.textContent = total > 0 ? `Menampilkan ${from}-${to} dari ${total} log` : 'Tidak ada log';
-    }
-
-    if (buttons) {
-        const totalPages = Math.ceil(total / AdminState.auditPerPage);
-        let html = '';
-
-        if (totalPages > 1) {
-            html += `<button onclick="changeAuditPage(${AdminState.auditPage - 1})" class="px-3 py-1.5 rounded-lg text-sm ${AdminState.auditPage === 1 ? 'text-gray-300 cursor-not-allowed' : 'text-gray-600 hover:bg-gray-100'}" ${AdminState.auditPage === 1 ? 'disabled' : ''}>&laquo;</button>`;
-
-            const startPage = Math.max(1, AdminState.auditPage - 2);
-            const endPage = Math.min(totalPages, AdminState.auditPage + 2);
-
-            for (let i = startPage; i <= endPage; i++) {
-                html += `<button onclick="changeAuditPage(${i})" class="px-3 py-1.5 rounded-lg text-sm font-medium ${i === AdminState.auditPage ? 'bg-primary text-white' : 'text-gray-600 hover:bg-gray-100'}">${i}</button>`;
-            }
-
-            html += `<button onclick="changeAuditPage(${AdminState.auditPage + 1})" class="px-3 py-1.5 rounded-lg text-sm ${AdminState.auditPage === totalPages ? 'text-gray-300 cursor-not-allowed' : 'text-gray-600 hover:bg-gray-100'}" ${AdminState.auditPage === totalPages ? 'disabled' : ''}>&raquo;</button>`;
-        }
-
-        buttons.innerHTML = html;
-    }
-}
-
-function changeAuditPage(page) {
-    const totalPages = Math.ceil(AdminState.filteredAuditLogs.length / AdminState.auditPerPage);
-    if (page < 1 || page > totalPages) return;
-    AdminState.auditPage = page;
-    renderAuditTable();
+    if (info) info.textContent = `Menampilkan ${start + 1}-${Math.min(end, data.length)} dari ${data.length} log`;
 }
 
 // ============================================================
-// SETTINGS
+// SETTINGS & BACKUP (SUPER ADMIN ONLY)
 // ============================================================
 async function loadSettings() {
+    if (!AdminState.isSuperAdmin) return;
     renderKoridorList();
-
-    // Load system info
     try {
         const result = await apiCall('GET', '/api/settings/system');
-        const info = result?.data || result || {};
-        document.getElementById('sys-version').textContent = info.version || '1.0.0';
+        const info = result?.data || {};
+        document.getElementById('sys-version').textContent = info.version || '2.0.0';
         document.getElementById('sys-database').textContent = info.database || 'SQLite';
-        document.getElementById('sys-db-size').textContent = info.dbSize || info.databaseSize || '-';
+        document.getElementById('sys-db-size').textContent = info.dbSize || '-';
         document.getElementById('sys-total-users').textContent = info.totalUsers ?? AdminState.users.length ?? '-';
-    } catch (e) {
+    } catch {
         document.getElementById('sys-total-users').textContent = AdminState.users.length || '-';
     }
 }
@@ -1403,23 +1628,20 @@ async function loadSettings() {
 function renderKoridorList() {
     const container = document.getElementById('koridor-list');
     if (!container) return;
-
-    if (AdminState.koridorList.length === 0) {
-        container.innerHTML = '<p class="text-gray-400 text-sm text-center py-4">Belum ada koridor</p>';
+    if (!AdminState.koridorList.length) {
+        container.innerHTML = '<p class="text-slate-400 text-sm text-center py-4">Belum ada koridor</p>';
         return;
     }
 
     container.innerHTML = AdminState.koridorList.map((k, i) => {
         const name = typeof k === 'string' ? k : k.nama;
         return `
-            <div class="flex items-center justify-between p-3 bg-gray-50 rounded-lg group">
+            <div class="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-100">
                 <div class="flex items-center gap-3">
-                    <span class="w-7 h-7 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-bold">${i + 1}</span>
-                    <span class="text-sm font-medium text-gray-700">${escapeHtml(name)}</span>
+                    <span class="w-7 h-7 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center text-xs font-extrabold">${i + 1}</span>
+                    <span class="text-sm font-bold text-slate-800">${escapeHtml(name)}</span>
                 </div>
-                <button onclick="removeKoridor(${i})" class="p-1 rounded hover:bg-red-100 text-red-400 hover:text-red-600 transition-colors opacity-0 group-hover:opacity-100" title="Hapus">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                </button>
+                <button onclick="removeKoridor(${i})" class="p-1.5 rounded-lg hover:bg-red-100 text-red-500 transition-colors" title="Hapus Koridor">✕</button>
             </div>
         `;
     }).join('');
@@ -1428,96 +1650,102 @@ function renderKoridorList() {
 async function addKoridor() {
     const name = prompt('Masukkan nama koridor baru:');
     if (!name || !name.trim()) return;
-
-    AdminState.koridorList.push(name.trim());
-    renderKoridorList();
-    populateKoridorDropdowns();
-
-    // Try save to API
     try {
         await apiCall('POST', '/api/settings/koridor', { nama: name.trim() });
+        AdminState.koridorList.push(name.trim());
+        renderKoridorList();
+        populateKoridorDropdowns();
         showToast('Koridor berhasil ditambahkan', 'success');
     } catch (e) {
-        showToast('Koridor ditambahkan (lokal)', 'info');
+        showToast(e.message || 'Gagal menambah koridor', 'error');
     }
 }
 
 async function removeKoridor(index) {
-    const confirmed = await showConfirmDialog(
-        'Hapus Koridor',
-        `Apakah Anda yakin ingin menghapus koridor "${AdminState.koridorList[index]}"?`,
-        'Hapus',
-        'bg-red-600 hover:bg-red-700'
-    );
-
+    const name = AdminState.koridorList[index];
+    const confirmed = await showConfirmDialog('Hapus Koridor', `Hapus koridor "${name}"?`);
     if (!confirmed) return;
 
-    const removed = AdminState.koridorList.splice(index, 1)[0];
-    renderKoridorList();
-    populateKoridorDropdowns();
-
     try {
-        const id = typeof removed === 'string' ? removed : removed.id;
-        await apiCall('DELETE', `/api/settings/koridor/${encodeURIComponent(id)}`);
+        await apiCall('DELETE', `/api/settings/koridor/${encodeURIComponent(name)}`);
+        AdminState.koridorList.splice(index, 1);
+        renderKoridorList();
+        populateKoridorDropdowns();
         showToast('Koridor berhasil dihapus', 'success');
     } catch (e) {
-        showToast('Koridor dihapus (lokal)', 'info');
+        showToast(e.message || 'Gagal menghapus koridor', 'error');
     }
 }
 
 async function backupDatabase() {
     try {
-        showToast('Memulai backup database...', 'info');
-
-        // Try using API for backup
-        const token = localStorage.getItem('token');
-        const response = await fetch('/api/settings/backup', {
-            headers: token ? { 'Authorization': `Bearer ${token}` } : {}
-        });
-
-        if (response.ok) {
-            const blob = await response.blob();
+        const token = API.getToken();
+        if (token && token.startsWith('offline-demo-token-')) {
+            const payload = {
+                exportedAt: new Date().toISOString(),
+                users: API.DemoStore.read(API.DemoStore.KEYS.USERS),
+                reports: API.DemoStore.read(API.DemoStore.KEYS.REPORTS),
+                auditLogs: API.DemoStore.read(API.DemoStore.KEYS.AUDIT),
+            };
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `backup-security-transbanyumas-${formatDateFile(new Date())}.db`;
-            document.body.appendChild(a);
+            a.download = `backup-security-transbanyumas-${formatDateFile(new Date())}.json`;
             a.click();
-            document.body.removeChild(a);
             URL.revokeObjectURL(url);
-            showToast('Backup database berhasil didownload', 'success');
-        } else {
-            throw new Error('Backup endpoint not available');
+            showToast('Backup JSON berhasil didownload!', 'success');
+            return;
         }
+
+        const response = await fetch(`${API.baseUrl}/api/settings/backup`, {
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!response.ok) throw new Error('Backup gagal');
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `backup-security-transbanyumas-${formatDateFile(new Date())}.db`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('Backup database SQLite berhasil didownload!', 'success');
     } catch (err) {
-        showToast('Fitur backup belum tersedia di server', 'warning');
+        showToast(err.message || 'Gagal membackup database', 'error');
     }
 }
 
 // ============================================================
-// EXPORT FUNCTIONS
+// EXPORTS & FILTER HELPERS
 // ============================================================
 function exportReportsCSV() {
     const data = AdminState.filteredReports.length > 0 ? AdminState.filteredReports : AdminState.reports;
-
     if (data.length === 0) {
         showToast('Tidak ada data untuk di-export', 'warning');
         return;
     }
 
-    const headers = ['No', 'Tanggal', 'Petugas', 'Koridor', 'Shift', 'Status', 'Keterangan'];
-    const rows = data.map((r, i) => [
-        i + 1,
-        formatDateTime(r.tanggal || r.createdAt),
-        r.petugas || r.user?.nama || '-',
-        r.koridor || '-',
-        r.shift || '-',
-        r.status || '-',
-        (r.keterangan || r.catatan || '-').replace(/"/g, '""'),
-    ]);
+    const headers = ['No', 'Waktu Patroli', 'Pengirim', 'Username', 'Koridor', 'Shift', 'Titik', 'Status', 'Foto Bukti', 'Link Google Maps', 'Catatan'];
+    const rows = data.map((r, i) => {
+        const photos = getReportPhotos(r);
+        const mapsUrl = (r.gps_lat && Number(r.gps_lat) !== 0 && !r.gps_dilewati) ? `https://www.google.com/maps?q=${r.gps_lat},${r.gps_lng}` : '-';
+        return [
+            i + 1,
+            formatDateTime(getReportTime(r)),
+            getReportReporter(r),
+            r.username || r.petugas_username || '-',
+            r.koridor || '-',
+            r.shift || '-',
+            r.titik || '-',
+            r.status || '-',
+            `${photos.length} foto`,
+            mapsUrl,
+            (r.catatan || r.keterangan || '-').replace(/"/g, '""'),
+        ];
+    });
 
     downloadCSV(headers, rows, `laporan-patroli-${formatDateFile(new Date())}.csv`);
-    showToast('Data laporan berhasil di-export', 'success');
+    showToast('Data laporan berhasil di-export CSV!', 'success');
 }
 
 function exportStatsCSV() {
@@ -1525,21 +1753,13 @@ function exportStatsCSV() {
     const total = document.getElementById('stats-total')?.textContent || '0';
     const aman = document.getElementById('stats-aman')?.textContent || '0';
     const temuan = document.getElementById('stats-temuan')?.textContent || '0';
-
-    const headers = ['Bulan', 'Total Laporan', 'Aman', 'Temuan'];
-    const rows = [[bulan, total, aman, temuan]];
-
-    downloadCSV(headers, rows, `statistik-${bulan || 'all'}.csv`);
-    showToast('Statistik berhasil di-export', 'success');
+    downloadCSV(['Bulan', 'Total Laporan', 'Aman', 'Temuan'], [[bulan, total, aman, temuan]], `statistik-${bulan || 'all'}.csv`);
+    showToast('Statistik berhasil di-export!', 'success');
 }
 
 function downloadCSV(headers, rows, filename) {
-    const BOM = '\uFEFF'; // UTF-8 BOM for Excel compatibility
-    const csv = BOM + [
-        headers.join(','),
-        ...rows.map(row => row.map(cell => `"${cell}"`).join(','))
-    ].join('\n');
-
+    const BOM = '\uFEFF';
+    const csv = BOM + [headers.join(','), ...rows.map(row => row.map(cell => `"${cell}"`).join(','))].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -1556,28 +1776,13 @@ function shareStatsWA() {
     const total = document.getElementById('stats-total')?.textContent || '0';
     const aman = document.getElementById('stats-aman')?.textContent || '0';
     const temuan = document.getElementById('stats-temuan')?.textContent || '0';
-
-    const message = `📊 *REKAP PATROLI KEAMANAN*
-🏢 Trans Banyumas
-📅 Periode: ${bulan}
-
-📋 Total Laporan: ${total}
-✅ Aman: ${aman}
-⚠️ Temuan: ${temuan}
-
-_Dikirim dari Security Trans Banyumas_`;
-
-    const waUrl = `https://wa.me/?text=${encodeURIComponent(message)}`;
-    window.open(waUrl, '_blank');
+    const message = `📊 *REKAP PATROLI KEAMANAN*\n🏢 PT Trans Banyumas\n📅 Periode: ${bulan}\n\n📋 Total Laporan: ${total}\n✅ Aman: ${aman}\n⚠️ Temuan: ${temuan}\n\n_Panel Admin Security Trans Banyumas_`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, '_blank');
 }
 
-// ============================================================
-// HELPERS
-// ============================================================
 function populatePetugasFilter() {
     const select = document.getElementById('report-petugas-filter');
     if (!select) return;
-
     const firstOption = select.options && select.options.length > 0 ? select.options[0].cloneNode(true) : null;
     select.innerHTML = '';
     if (firstOption) select.appendChild(firstOption);
@@ -1586,7 +1791,7 @@ function populatePetugasFilter() {
     securityUsers.forEach(u => {
         const opt = document.createElement('option');
         opt.value = u.id || u._id || u.username;
-        opt.textContent = u.nama || u.username;
+        opt.textContent = u.nama_lengkap || u.nama || u.username;
         select.appendChild(opt);
     });
 }
@@ -1594,7 +1799,6 @@ function populatePetugasFilter() {
 function populateAuditUserFilter() {
     const select = document.getElementById('audit-user-filter');
     if (!select) return;
-
     const firstOption = select.options && select.options.length > 0 ? select.options[0].cloneNode(true) : null;
     select.innerHTML = '';
     if (firstOption) select.appendChild(firstOption);
@@ -1602,7 +1806,7 @@ function populateAuditUserFilter() {
     AdminState.users.forEach(u => {
         const opt = document.createElement('option');
         opt.value = u.username || u.id || u._id;
-        opt.textContent = `${u.nama || u.username} (${u.role})`;
+        opt.textContent = `${u.nama_lengkap || u.nama || u.username} (${u.role})`;
         select.appendChild(opt);
     });
 }
@@ -1613,15 +1817,9 @@ function formatDateTime(dateStr) {
         const date = new Date(dateStr);
         if (isNaN(date.getTime())) return dateStr;
         return date.toLocaleDateString('id-ID', {
-            day: '2-digit',
-            month: 'short',
-            year: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit',
+            day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
         });
-    } catch (e) {
-        return dateStr;
-    }
+    } catch { return dateStr; }
 }
 
 function formatDateFile(date) {
@@ -1629,18 +1827,13 @@ function formatDateFile(date) {
 }
 
 function escapeHtml(str) {
-    if (!str) return '';
+    if (str === null || str === undefined) return '';
     const div = document.createElement('div');
     div.textContent = String(str);
     return div.innerHTML;
 }
 
 function handleLogout() {
-    if (typeof Auth !== 'undefined' && typeof Auth.logout === 'function') {
-        Auth.logout();
-    } else {
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
-        window.location.href = '/login.html';
-    }
+    if (typeof Auth !== 'undefined' && typeof Auth.logout === 'function') Auth.logout();
+    else { API.clearSession(); window.location.href = 'index.html'; }
 }

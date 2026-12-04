@@ -6,48 +6,38 @@ const { validationResult } = require('express-validator');
 const router = express.Router();
 
 const Laporan = require('../models/Laporan');
+const User = require('../models/User');
 const { auditLog } = require('../utils/logger');
 const authenticate = require('../middleware/auth');
 const { requireRole } = require('../middleware/role');
 const { createLaporanRules } = require('../middleware/validator');
 
-// All routes require authentication
 router.use(authenticate);
 
 /**
  * GET /api/laporan/stats/today
- * Today's statistics - must be defined BEFORE /:id to avoid route conflict
  */
 router.get('/stats/today', (req, res) => {
   const { koridor, tanggal } = req.query;
   const stats = Laporan.getStats({ koridor, tanggal });
-
   res.json({ success: true, data: stats });
 });
 
 /**
  * GET /api/laporan/stats/monthly
- * Monthly statistics
  */
 router.get('/stats/monthly', (req, res) => {
   const { bulan, tahun, koridor } = req.query;
-  const stats = Laporan.getRekapBulanan({
-    bulan: bulan ? parseInt(bulan, 10) : undefined,
-    tahun: tahun ? parseInt(tahun, 10) : undefined,
-    koridor,
-  });
-
+  const stats = Laporan.getRekapBulanan({ bulan, tahun, koridor });
   res.json({ success: true, data: stats });
 });
 
 /**
  * GET /api/laporan/export/csv
- * Export laporan to CSV
  */
 router.get('/export/csv', requireRole('super_admin', 'admin'), (req, res) => {
   const { koridor, shift, status, tanggal_mulai, tanggal_selesai, user_id } = req.query;
 
-  // Fetch all matching records (no pagination for export)
   const result = Laporan.findAll({
     page: 1,
     limit: 100000,
@@ -59,58 +49,72 @@ router.get('/export/csv', requireRole('super_admin', 'admin'), (req, res) => {
     user_id: user_id ? parseInt(user_id, 10) : undefined,
   });
 
-  // Build CSV
   const headers = [
-    'ID', 'Petugas', 'Koridor', 'Shift', 'Jam Shift', 'Titik',
+    'ID', 'Petugas', 'Username', 'No HP', 'Koridor', 'Shift', 'Jam Shift', 'Titik',
     'Status', 'Kondisi', 'Prioritas', 'Catatan',
-    'GPS Lat', 'GPS Lng', 'Waktu Patroli',
+    'GPS Lat', 'GPS Lng', 'Link Google Maps', 'Jumlah Foto',
+    'Tindak Lanjut', 'Catatan Tindak Lanjut', 'Waktu Patroli',
   ];
 
-  const rows = result.data.map(r => [
-    r.id,
-    `"${(r.nama_lengkap || '').replace(/"/g, '""')}"`,
-    `"${(r.koridor || '').replace(/"/g, '""')}"`,
-    `"${(r.shift || '').replace(/"/g, '""')}"`,
-    `"${(r.jam_shift || '').replace(/"/g, '""')}"`,
-    `"${(r.titik || '').replace(/"/g, '""')}"`,
-    r.status,
-    `"${(r.kondisi || '').replace(/"/g, '""')}"`,
-    r.prioritas,
-    `"${(r.catatan || '').replace(/"/g, '""')}"`,
-    r.gps_lat || '',
-    r.gps_lng || '',
-    r.waktu_patroli,
-  ].join(','));
+  const rows = result.data.map(r => {
+    const mapsUrl = (r.gps_lat && !r.gps_dilewati)
+      ? `https://www.google.com/maps?q=${r.gps_lat},${r.gps_lng}`
+      : '-';
+    return [
+      r.id,
+      `"${(r.nama_lengkap || '').replace(/"/g, '""')}"`,
+      `"${(r.username || '').replace(/"/g, '""')}"`,
+      `"${(r.no_hp_petugas || '').replace(/"/g, '""')}"`,
+      `"${(r.koridor || '').replace(/"/g, '""')}"`,
+      `"${(r.shift || '').replace(/"/g, '""')}"`,
+      `"${(r.jam_shift || '').replace(/"/g, '""')}"`,
+      `"${(r.titik || '').replace(/"/g, '""')}"`,
+      r.status,
+      `"${(r.kondisi || '').replace(/"/g, '""')}"`,
+      r.prioritas,
+      `"${(r.catatan || '').replace(/"/g, '""')}"`,
+      r.gps_lat || '',
+      r.gps_lng || '',
+      `"${mapsUrl}"`,
+      r.jumlah_foto || (r.fotos ? r.fotos.length : 0),
+      r.tindak_lanjut_status || 'belum',
+      `"${(r.tindak_lanjut_catatan || '').replace(/"/g, '""')}"`,
+      r.waktu_patroli,
+    ].join(',');
+  });
 
   const csv = [headers.join(','), ...rows].join('\n');
 
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename=laporan-patroli-${new Date().toISOString().slice(0, 10)}.csv`);
-  // Add BOM for Excel UTF-8 compatibility
   res.send('\uFEFF' + csv);
 });
 
 /**
  * GET /api/laporan
- * List laporan with filters and pagination
  */
 router.get('/', (req, res) => {
-  const { page = 1, limit = 20, koridor, shift, status, tanggal_mulai, tanggal_selesai, user_id, search } = req.query;
+  const {
+    page = 1, limit = 50, koridor, shift, status,
+    tanggal_mulai, tanggalDari, tanggal_selesai, tanggalSampai,
+    user_id, petugas, search,
+  } = req.query;
 
-  // Security officers can only see their own reports
-  let filteredUserId = user_id ? parseInt(user_id, 10) : undefined;
+  let filteredUserId = user_id ? parseInt(user_id, 10) : (petugas ? parseInt(petugas, 10) : undefined);
+  if (Number.isNaN(filteredUserId)) filteredUserId = undefined;
+
   if (req.user.role === 'security') {
     filteredUserId = req.user.id;
   }
 
   const result = Laporan.findAll({
-    page: parseInt(page, 10),
-    limit: parseInt(limit, 10),
+    page: parseInt(page, 10) || 1,
+    limit: parseInt(limit, 10) || 50,
     koridor,
     shift,
     status,
-    tanggal_mulai,
-    tanggal_selesai,
+    tanggal_mulai: tanggal_mulai || tanggalDari,
+    tanggal_selesai: tanggal_selesai || tanggalSampai,
     user_id: filteredUserId,
     search,
   });
@@ -120,7 +124,6 @@ router.get('/', (req, res) => {
 
 /**
  * GET /api/laporan/:id
- * Get laporan detail with photos
  */
 router.get('/:id', (req, res) => {
   const laporan = Laporan.findById(parseInt(req.params.id, 10));
@@ -129,7 +132,6 @@ router.get('/:id', (req, res) => {
     return res.status(404).json({ success: false, message: 'Laporan tidak ditemukan.' });
   }
 
-  // Security can only see their own reports
   if (req.user.role === 'security' && laporan.user_id !== req.user.id) {
     return res.status(403).json({ success: false, message: 'Akses ditolak.' });
   }
@@ -139,12 +141,11 @@ router.get('/:id', (req, res) => {
 
 /**
  * POST /api/laporan
- * Create new patrol report
  */
 router.post('/', createLaporanRules, (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
-    return res.status(400).json({ success: false, message: 'Validasi gagal.', errors: errors.array() });
+    return res.status(400).json({ success: false, message: errors.array()[0]?.msg || 'Validasi gagal.', errors: errors.array() });
   }
 
   const {
@@ -154,8 +155,12 @@ router.post('/', createLaporanRules, (req, res) => {
     waktu_patroli, fotos,
   } = req.body;
 
+  const currentUser = User.findById(req.user.id);
+
   const data = {
     user_id: req.user.id,
+    petugas_nama: currentUser ? currentUser.nama_lengkap : req.user.username,
+    petugas_username: req.user.username,
     koridor, shift, jam_shift, titik, items_cek,
     status, kondisi, prioritas, catatan,
     gps_lat, gps_lng, gps_akurasi, gps_dilewati,
@@ -181,10 +186,49 @@ router.post('/', createLaporanRules, (req, res) => {
 });
 
 /**
- * DELETE /api/laporan/:id
- * Delete laporan (admin/super_admin only)
+ * PUT /api/laporan/:id/tindak-lanjut
+ * Supervisor / Super Admin verifies or updates follow-up on findings
  */
-router.delete('/:id', requireRole('super_admin', 'admin'), (req, res) => {
+router.put('/:id/tindak-lanjut', requireRole('super_admin', 'admin'), (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  const existing = Laporan.findById(id);
+  if (!existing) {
+    return res.status(404).json({ success: false, message: 'Laporan tidak ditemukan.' });
+  }
+
+  const { status, catatan } = req.body;
+  const allowed = ['belum', 'proses', 'selesai'];
+  const cleanStatus = allowed.includes(status) ? status : 'selesai';
+  const currentUser = User.findById(req.user.id);
+  const oleh = currentUser ? `${currentUser.nama_lengkap} (${currentUser.role})` : req.user.username;
+
+  const updated = Laporan.updateTindakLanjut(id, {
+    status: cleanStatus,
+    catatan,
+    oleh,
+  });
+
+  auditLog({
+    userId: req.user.id,
+    action: 'UPDATE_LAPORAN',
+    targetTable: 'laporan',
+    targetId: id,
+    detail: { tindak_lanjut_status: cleanStatus, catatan },
+    ipAddress: req.ip,
+  });
+
+  res.json({
+    success: true,
+    message: 'Status tindak lanjut berhasil diperbarui.',
+    data: updated,
+  });
+});
+
+/**
+ * DELETE /api/laporan/:id
+ * Delete laporan (super_admin ONLY by default)
+ */
+router.delete('/:id', requireRole('super_admin'), (req, res) => {
   const id = parseInt(req.params.id, 10);
   const laporan = Laporan.findById(id);
 

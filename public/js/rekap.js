@@ -13,19 +13,15 @@ async function renderRekap() {
   const filterBulanRekap = document.getElementById('filterBulanRekap');
   const [tahun, bulan] = (filterBulanRekap ? filterBulanRekap.value : '').split('-');
 
-  box.innerHTML = '<div class="text-center py-6 text-slate-400">Memuat rekap bulanan... ⏳</div>';
+  box.innerHTML = '<div class="col-span-full text-center py-8 text-slate-500 font-semibold">Memuat rekap bulanan... ⏳</div>';
 
   try {
-    const params = {
-      limit: 200,
-    };
+    const params = { limit: 200 };
     if (tahun && bulan) {
       params.tanggal_mulai = `${tahun}-${bulan}-01`;
       params.tanggal_selesai = `${tahun}-${bulan}-31`;
     }
-    if (filterRekap !== 'semua') {
-      params.koridor = filterRekap;
-    }
+    if (filterRekap !== 'semua') params.koridor = filterRekap;
 
     const res = await API.laporan.getAll(params);
     cacheRekapData = res.data || [];
@@ -39,13 +35,13 @@ async function renderRekap() {
     document.getElementById('rekapBulanTemuan').textContent = temuan;
 
     if (!cacheRekapData.length) {
-      box.innerHTML = '<div class="bg-white rounded-2xl border p-6 text-center text-slate-400 text-sm">Belum ada laporan pada periode filter ini.</div>';
+      box.innerHTML = '<div class="col-span-full bg-white rounded-2xl border border-slate-200 p-8 text-center text-slate-500 text-sm font-medium">Belum ada laporan pada periode filter ini.</div>';
       return;
     }
 
     box.innerHTML = cacheRekapData.map(cardLaporan).join('');
   } catch (err) {
-    box.innerHTML = `<div class="bg-red-50 text-red-600 rounded-2xl p-4 text-center text-sm font-bold">Gagal memuat rekap: ${err.message}</div>`;
+    box.innerHTML = `<div class="col-span-full bg-red-50 text-red-700 rounded-2xl p-4 text-center text-sm font-bold">Gagal memuat rekap: ${err.message}</div>`;
   }
 }
 
@@ -69,11 +65,18 @@ function bukaShareRekap() {
   if (el) el.classList.remove('hidden');
 }
 
-function shareRekapWA(shiftTarget) {
-  const filterBulan = document.getElementById('filterBulanRekap');
+async function shareRekapWA(shiftTarget) {
+  const filterBulan = document.getElementById('filterBulanRekap') || document.getElementById('filterBulan');
   const blnText = filterBulan ? filterBulan.value : 'Bulan Ini';
 
-  const dataShift = cacheRekapData.filter(x => x.shift === shiftTarget);
+  let source = cacheRekapData.length ? cacheRekapData : (window.getCacheLaporan ? window.getCacheLaporan() : []);
+  if (!source.length) {
+    try {
+      const res = await API.laporan.getAll({ limit: 200 });
+      source = res.data || [];
+    } catch { source = []; }
+  }
+  const dataShift = source.filter(x => x.shift === shiftTarget);
   const total = dataShift.length;
   const aman = dataShift.filter(x => x.status === 'aman').length;
   const temuan = dataShift.filter(x => x.status === 'temuan').length;
@@ -90,12 +93,13 @@ function shareRekapWA(shiftTarget) {
 
   let temuanTxt = '';
   dataShift.filter(x => x.status === 'temuan').slice(0, 5).forEach(x => {
-    temuanTxt += `\n• [${x.koridor}] ${x.titik}: ${x.catatan}`;
+    const maps = (x.gps_lat && !x.gps_dilewati) ? ` (🗺️ https://www.google.com/maps?q=${x.gps_lat},${x.gps_lng})` : '';
+    temuanTxt += `\n• [${x.koridor}] ${x.titik}: ${x.catatan}${maps}`;
   });
 
   const jamShift = window.jamShiftText ? window.jamShiftText(shiftTarget) : (shiftTarget === 'Pagi' ? '07:00 - 19:00' : '19:00 - 07:00');
 
-  const txt = `🛡️ *SECURITY - TRANS BANYUMAS*
+  const txt = `🛡️ *SECURITY - PT TRANS BANYUMAS*
 *REKAP PATROLI SHIFT ${shiftTarget.toUpperCase()}*
 ━━━━━━━━━━━━━━
 

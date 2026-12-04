@@ -14,8 +14,8 @@
                         sidebar: '#0F172A',
                         'sidebar-hover': '#1E293B',
                         'sidebar-active': '#334155',
-                        primary: '#3B82F6',
-                        'primary-dark': '#2563EB',
+                        primary: '#2563EB',
+                        'primary-dark': '#1D4ED8',
                         success: '#10B981',
                         warning: '#F59E0B',
                         danger: '#EF4444',
@@ -28,10 +28,8 @@
     <style>
         [x-cloak] { display: none !important; }
         .sidebar-transition { transition: transform 0.3s ease-in-out, width 0.3s ease-in-out; }
-        .fade-in { animation: fadeIn 0.3s ease-in-out; }
-        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-        .skeleton { background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%); background-size: 200% 100%; animation: shimmer 1.5s infinite; }
-        @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+        .fade-in { animation: fadeIn 0.25s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
         @keyframes spin { to { transform: rotate(360deg); } }
         .spinner { animation: spin 1s linear infinite; }
         .toast-enter { animation: toastIn 0.3s ease-out; }
@@ -39,17 +37,22 @@
         @keyframes toastIn { from { opacity: 0; transform: translateX(100%); } to { opacity: 1; transform: translateX(0); } }
         @keyframes toastOut { from { opacity: 1; transform: translateX(0); } to { opacity: 0; transform: translateX(100%); } }
         .table-responsive { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-        .modal-backdrop { background: rgba(0,0,0,0.5); backdrop-filter: blur(4px); }
-        body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+        .modal-backdrop { background: rgba(15, 23, 42, 0.6); backdrop-filter: blur(4px); }
+        body { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif; color: #0F172A; }
         ::-webkit-scrollbar { width: 6px; height: 6px; }
         ::-webkit-scrollbar-track { background: #f1f5f9; }
         ::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 3px; }
         ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+        @media print {
+            #sidebar, header, #toast-container, .no-print { display: none !important; }
+            .lg\:ml-64 { margin-left: 0 !important; }
+            body { background: #fff !important; }
+        }
     </style>
     <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
 </head>
-<body class="bg-gray-100 min-h-screen">
+<body class="bg-slate-100 min-h-screen text-slate-900">
 
     <!-- Toast Container -->
     <div id="toast-container" class="fixed top-4 right-4 z-[9999] flex flex-col gap-2 max-w-sm w-full"></div>
@@ -58,53 +61,67 @@
     <div id="sidebar-overlay" class="fixed inset-0 bg-black/50 z-30 hidden lg:hidden" onclick="toggleSidebar()"></div>
 
     <!-- Sidebar -->
-    <aside id="sidebar" class="fixed top-0 left-0 h-full w-64 bg-sidebar text-white z-40 sidebar-transition transform -translate-x-full lg:translate-x-0 flex flex-col">
+    <aside id="sidebar" class="fixed top-0 left-0 h-full w-64 bg-sidebar text-white z-40 sidebar-transition transform -translate-x-full lg:translate-x-0 flex flex-col shadow-xl">
         <!-- Logo -->
         <div class="p-4 border-b border-white/10 flex items-center gap-3">
-            <img src="assets/img/logo-transbanyumas.png" alt="Logo Trans Banyumas" class="h-10 w-10 rounded-lg bg-white p-1 object-contain shadow-sm">
+            <img src="assets/img/logo-transbanyumas.png" alt="Logo Trans Banyumas" class="h-11 w-11 rounded-xl bg-white p-1 object-contain shadow-sm shrink-0">
             <div class="min-w-0">
-                <h1 class="text-sm font-bold leading-tight truncate">ADMIN PANEL</h1>
-                <p class="text-xs text-gray-400 truncate">Security Trans Banyumas</p>
+                <h1 class="text-sm font-extrabold leading-tight truncate tracking-wide">TRANS BANYUMAS</h1>
+                <p class="text-[11px] text-slate-400 truncate" id="sidebar-panel-subtitle">Panel Kontrol Security</p>
+            </div>
+        </div>
+
+        <!-- Access Level Banner inside Sidebar -->
+        <div class="px-3 pt-3">
+            <div id="sidebar-access-banner" class="rounded-xl p-2.5 bg-purple-950/70 border border-purple-700/60 text-xs">
+                <p class="font-extrabold text-purple-200 flex items-center gap-1.5" id="sidebar-role-badge">👑 SUPER ADMIN</p>
+                <p class="text-[10px] text-slate-300 mt-0.5 leading-snug" id="sidebar-role-desc">Hak akses penuh sistem</p>
             </div>
         </div>
 
         <!-- Navigation -->
-        <nav class="flex-1 py-4 overflow-y-auto">
+        <nav class="flex-1 py-3 overflow-y-auto">
             <ul class="space-y-1 px-3">
                 <li>
-                    <button onclick="navigateTo('dashboard')" data-nav="dashboard" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors hover:bg-sidebar-hover text-gray-300 hover:text-white">
+                    <button onclick="navigateTo('dashboard')" data-nav="dashboard" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors hover:bg-sidebar-hover text-slate-300 hover:text-white">
                         <span class="text-lg">🏠</span>
                         <span>Dashboard</span>
                     </button>
                 </li>
                 <li>
-                    <button onclick="navigateTo('users')" data-nav="users" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors hover:bg-sidebar-hover text-gray-300 hover:text-white">
-                        <span class="text-lg">👥</span>
-                        <span>Kelola User</span>
+                    <button onclick="navigateTo('users')" data-nav="users" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors hover:bg-sidebar-hover text-slate-300 hover:text-white">
+                        <span class="text-lg" id="nav-users-icon">👥</span>
+                        <span id="nav-users-label">Kelola User & Role</span>
+                    </button>
+                </li>
+                <li data-super-only="true">
+                    <button onclick="navigateTo('roles')" data-nav="roles" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors hover:bg-sidebar-hover text-slate-300 hover:text-white">
+                        <span class="text-lg">🔐</span>
+                        <span>Hak Akses Role</span>
                     </button>
                 </li>
                 <li>
-                    <button onclick="navigateTo('reports')" data-nav="reports" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors hover:bg-sidebar-hover text-gray-300 hover:text-white">
+                    <button onclick="navigateTo('reports')" data-nav="reports" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors hover:bg-sidebar-hover text-slate-300 hover:text-white">
                         <span class="text-lg">📋</span>
-                        <span>Semua Laporan</span>
+                        <span>Semua Laporan & Foto</span>
                     </button>
                 </li>
                 <li>
-                    <button onclick="navigateTo('stats')" data-nav="stats" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors hover:bg-sidebar-hover text-gray-300 hover:text-white">
+                    <button onclick="navigateTo('stats')" data-nav="stats" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors hover:bg-sidebar-hover text-slate-300 hover:text-white">
                         <span class="text-lg">📊</span>
                         <span>Statistik & Rekap</span>
                     </button>
                 </li>
-                <li>
-                    <button onclick="navigateTo('audit')" data-nav="audit" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors hover:bg-sidebar-hover text-gray-300 hover:text-white">
+                <li data-super-only="true">
+                    <button onclick="navigateTo('audit')" data-nav="audit" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors hover:bg-sidebar-hover text-slate-300 hover:text-white">
                         <span class="text-lg">📝</span>
-                        <span>Audit Log</span>
+                        <span>Audit Log Sistem</span>
                     </button>
                 </li>
-                <li>
-                    <button onclick="navigateTo('settings')" data-nav="settings" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors hover:bg-sidebar-hover text-gray-300 hover:text-white">
+                <li data-super-only="true">
+                    <button onclick="navigateTo('settings')" data-nav="settings" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors hover:bg-sidebar-hover text-slate-300 hover:text-white">
                         <span class="text-lg">⚙️</span>
-                        <span>Pengaturan</span>
+                        <span>Pengaturan & Backup</span>
                     </button>
                 </li>
             </ul>
@@ -113,12 +130,12 @@
         <!-- User Info at Bottom -->
         <div class="p-4 border-t border-white/10">
             <div class="flex items-center gap-3">
-                <div class="w-9 h-9 rounded-full bg-primary flex items-center justify-center text-sm font-bold" id="sidebar-avatar">A</div>
+                <div class="w-9 h-9 rounded-full bg-primary flex items-center justify-center text-sm font-extrabold shrink-0" id="sidebar-avatar">A</div>
                 <div class="min-w-0 flex-1">
-                    <p class="text-sm font-medium truncate" id="sidebar-username">Admin</p>
-                    <p class="text-xs text-gray-400" id="sidebar-role">Super Admin</p>
+                    <p class="text-sm font-bold truncate" id="sidebar-username">Admin</p>
+                    <p class="text-[11px] text-slate-400 truncate" id="sidebar-role">Super Admin</p>
                 </div>
-                <button onclick="handleLogout()" class="p-1.5 rounded-lg hover:bg-sidebar-hover text-gray-400 hover:text-red-400 transition-colors" title="Logout">
+                <button onclick="handleLogout()" class="p-2 rounded-lg hover:bg-red-500/20 text-slate-300 hover:text-red-300 transition-colors" title="Keluar / Logout">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
                 </button>
             </div>
@@ -126,49 +143,53 @@
     </aside>
 
     <!-- Main Content -->
-    <div class="lg:ml-64 min-h-screen">
+    <div class="lg:ml-64 min-h-screen flex flex-col">
         <!-- Top Bar -->
-        <header class="bg-white shadow-sm border-b border-gray-200 sticky top-0 z-20">
-            <div class="flex items-center justify-between px-4 py-3">
+        <header class="bg-white shadow-sm border-b border-slate-200 sticky top-0 z-20">
+            <div class="flex items-center justify-between px-4 md:px-6 py-3">
                 <div class="flex items-center gap-3">
-                    <button onclick="toggleSidebar()" class="lg:hidden p-2 rounded-lg hover:bg-gray-100 transition-colors">
-                        <svg class="w-6 h-6 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+                    <button onclick="toggleSidebar()" class="lg:hidden p-2 rounded-lg hover:bg-slate-100 transition-colors">
+                        <svg class="w-6 h-6 text-slate-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
                     </button>
-                    <h2 class="text-lg font-semibold text-gray-800" id="page-title">Dashboard</h2>
+                    <div>
+                        <h2 class="text-lg font-extrabold text-slate-900 leading-tight" id="page-title">Dashboard</h2>
+                    </div>
                 </div>
                 <div class="flex items-center gap-3">
-                    <span class="text-sm text-gray-500 hidden sm:block" id="current-date"></span>
-                    <div class="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center text-sm font-bold" id="topbar-avatar">A</div>
+                    <span class="hidden md:inline-flex items-center px-3 py-1 rounded-full text-xs font-bold border" id="topbar-role-pill">👑 Super Admin</span>
+                    <span class="text-xs font-semibold text-slate-500 hidden sm:block" id="current-date"></span>
+                    <div class="w-9 h-9 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center text-sm font-extrabold border border-blue-200" id="topbar-avatar">A</div>
                 </div>
             </div>
         </header>
 
         <!-- Page Content -->
-        <main class="p-4 md:p-6">
+        <main class="p-4 md:p-6 flex-1">
             <!-- Loading State -->
             <div id="loading-state" class="flex flex-col items-center justify-center py-20">
                 <svg class="w-10 h-10 text-primary spinner" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
-                <p class="mt-3 text-gray-500">Memuat data...</p>
+                <p class="mt-3 text-slate-500 font-medium">Memuat data panel...</p>
             </div>
 
             <!-- ==================== DASHBOARD PAGE ==================== -->
             <div id="page-dashboard" class="page-content hidden fade-in">
                 <!-- Welcome Card -->
-                <div class="bg-gradient-to-r from-blue-600 to-blue-800 rounded-xl p-6 text-white mb-6">
-                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div id="welcome-banner" class="bg-gradient-to-r from-[#0F294A] via-blue-800 to-blue-700 rounded-2xl p-6 text-white mb-6 shadow-md">
+                    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
                         <div>
-                            <h3 class="text-xl font-bold">Selamat Datang, <span id="welcome-name">Admin</span> 👋</h3>
-                            <p class="text-blue-100 mt-1" id="welcome-date">Loading...</p>
+                            <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-white/15 text-[11px] font-bold uppercase tracking-wider mb-2" id="welcome-role-tag">👑 Panel Super Admin</div>
+                            <h3 class="text-xl md:text-2xl font-extrabold">Selamat Datang, <span id="welcome-name">Admin</span> 👋</h3>
+                            <p class="text-blue-100 text-sm mt-1" id="welcome-date">Loading...</p>
                         </div>
-                        <div class="flex gap-2">
-                            <button onclick="navigateTo('users'); openUserModal()" class="px-4 py-2 bg-white/20 hover:bg-white/30 rounded-lg text-sm font-medium transition-colors backdrop-blur-sm">
-                                + Tambah User
+                        <div class="flex flex-wrap gap-2">
+                            <button onclick="navigateTo('users'); openUserModal()" data-super-only="true" class="px-4 py-2.5 bg-white text-blue-900 hover:bg-blue-50 rounded-xl text-sm font-bold transition-colors shadow-sm">
+                                + Tambah User Baru
                             </button>
-                            <button onclick="navigateTo('reports')" class="px-4 py-2 bg-white/20 hover:bg-white/30 rounded-lg text-sm font-medium transition-colors backdrop-blur-sm">
-                                📋 Lihat Laporan
+                            <button onclick="navigateTo('reports')" class="px-4 py-2.5 bg-white/20 hover:bg-white/30 rounded-xl text-sm font-bold transition-colors backdrop-blur-sm">
+                                📋 Lihat Laporan & Foto
                             </button>
-                            <button onclick="navigateTo('stats')" class="px-4 py-2 bg-white/20 hover:bg-white/30 rounded-lg text-sm font-medium transition-colors backdrop-blur-sm hidden sm:block">
-                                📊 Export Rekap
+                            <button onclick="navigateTo('stats')" class="px-4 py-2.5 bg-white/20 hover:bg-white/30 rounded-xl text-sm font-bold transition-colors backdrop-blur-sm">
+                                📊 Rekap Bulanan
                             </button>
                         </div>
                     </div>
@@ -176,116 +197,185 @@
 
                 <!-- Summary Cards -->
                 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-                    <div class="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
+                    <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
                         <div class="flex items-center justify-between">
                             <div>
-                                <p class="text-xs text-gray-500 uppercase tracking-wide font-medium">Total Security</p>
-                                <p class="text-2xl font-bold text-gray-800 mt-1" id="stat-total-security">-</p>
+                                <p class="text-xs text-slate-500 uppercase tracking-wide font-bold">Total Security</p>
+                                <p class="text-2xl font-extrabold text-slate-900 mt-1" id="stat-total-security">-</p>
                             </div>
-                            <div class="w-10 h-10 bg-blue-100 text-blue-600 rounded-lg flex items-center justify-center text-xl">👥</div>
+                            <div class="w-11 h-11 bg-blue-100 text-blue-700 rounded-xl flex items-center justify-center text-xl">👮</div>
                         </div>
                     </div>
-                    <div class="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
+                    <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
                         <div class="flex items-center justify-between">
                             <div>
-                                <p class="text-xs text-gray-500 uppercase tracking-wide font-medium">Laporan Hari Ini</p>
-                                <p class="text-2xl font-bold text-gray-800 mt-1" id="stat-laporan-today">-</p>
+                                <p class="text-xs text-slate-500 uppercase tracking-wide font-bold">Laporan Hari Ini</p>
+                                <p class="text-2xl font-extrabold text-slate-900 mt-1" id="stat-laporan-today">-</p>
                             </div>
-                            <div class="w-10 h-10 bg-green-100 text-green-600 rounded-lg flex items-center justify-center text-xl">📋</div>
+                            <div class="w-11 h-11 bg-emerald-100 text-emerald-700 rounded-xl flex items-center justify-center text-xl">📋</div>
                         </div>
                     </div>
-                    <div class="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
+                    <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
                         <div class="flex items-center justify-between">
                             <div>
-                                <p class="text-xs text-gray-500 uppercase tracking-wide font-medium">Temuan Hari Ini</p>
-                                <p class="text-2xl font-bold text-gray-800 mt-1" id="stat-temuan-today">-</p>
+                                <p class="text-xs text-slate-500 uppercase tracking-wide font-bold">Temuan Hari Ini</p>
+                                <p class="text-2xl font-extrabold text-red-600 mt-1" id="stat-temuan-today">-</p>
                             </div>
-                            <div class="w-10 h-10 bg-red-100 text-red-600 rounded-lg flex items-center justify-center text-xl">⚠️</div>
+                            <div class="w-11 h-11 bg-red-100 text-red-600 rounded-xl flex items-center justify-center text-xl">⚠️</div>
                         </div>
                     </div>
-                    <div class="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
+                    <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
                         <div class="flex items-center justify-between">
                             <div>
-                                <p class="text-xs text-gray-500 uppercase tracking-wide font-medium">Security Aktif</p>
-                                <p class="text-2xl font-bold text-gray-800 mt-1" id="stat-security-aktif">-</p>
+                                <p class="text-xs text-slate-500 uppercase tracking-wide font-bold">Security Aktif</p>
+                                <p class="text-2xl font-extrabold text-amber-600 mt-1" id="stat-security-aktif">-</p>
                             </div>
-                            <div class="w-10 h-10 bg-yellow-100 text-yellow-600 rounded-lg flex items-center justify-center text-xl">✅</div>
+                            <div class="w-11 h-11 bg-amber-100 text-amber-600 rounded-xl flex items-center justify-center text-xl">✅</div>
                         </div>
                     </div>
                 </div>
 
                 <!-- Recent Reports -->
-                <div class="bg-white rounded-xl shadow-sm border border-gray-100">
-                    <div class="p-4 border-b border-gray-100 flex items-center justify-between">
-                        <h4 class="font-semibold text-gray-800">Laporan Terbaru</h4>
-                        <button onclick="navigateTo('reports')" class="text-sm text-primary hover:text-primary-dark font-medium">Lihat Semua →</button>
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                    <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+                        <div>
+                            <h4 class="font-extrabold text-slate-900">Laporan Patroli Terbaru</h4>
+                            <p class="text-xs text-slate-500">Klik baris atau foto untuk melihat bukti lengkap & koordinat GPS</p>
+                        </div>
+                        <button onclick="navigateTo('reports')" class="text-sm text-primary hover:text-primary-dark font-bold">Lihat Semua →</button>
                     </div>
                     <div class="table-responsive">
                         <table class="w-full">
                             <thead>
-                                <tr class="bg-gray-50 text-left">
-                                    <th class="px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Waktu</th>
-                                    <th class="px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Petugas</th>
-                                    <th class="px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Koridor</th>
-                                    <th class="px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Status</th>
-                                    <th class="px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Keterangan</th>
+                                <tr class="bg-slate-50 text-left border-b border-slate-200">
+                                    <th class="px-4 py-3 text-xs font-bold text-slate-600 uppercase">Waktu</th>
+                                    <th class="px-4 py-3 text-xs font-bold text-slate-600 uppercase">Pengirim / Petugas</th>
+                                    <th class="px-4 py-3 text-xs font-bold text-slate-600 uppercase">Koridor & Titik</th>
+                                    <th class="px-4 py-3 text-xs font-bold text-slate-600 uppercase">Bukti Foto</th>
+                                    <th class="px-4 py-3 text-xs font-bold text-slate-600 uppercase">GPS Lokasi</th>
+                                    <th class="px-4 py-3 text-xs font-bold text-slate-600 uppercase">Status</th>
                                 </tr>
                             </thead>
                             <tbody id="recent-reports-body">
-                                <tr><td colspan="5" class="px-4 py-8 text-center text-gray-400">Memuat data...</td></tr>
+                                <tr><td colspan="6" class="px-4 py-8 text-center text-slate-400">Memuat data...</td></tr>
                             </tbody>
                         </table>
                     </div>
                 </div>
             </div>
 
-            <!-- ==================== KELOLA USER PAGE ==================== -->
+            <!-- ==================== KELOLA USER / DATA SECURITY PAGE ==================== -->
             <div id="page-users" class="page-content hidden fade-in">
+                <!-- Role-specific info notice for Admin -->
+                <div id="admin-users-notice" class="hidden mb-4 p-4 rounded-2xl bg-blue-50 border border-blue-200 text-blue-900 text-sm flex items-start gap-3">
+                    <span class="text-xl shrink-0">🛡️</span>
+                    <div>
+                        <p class="font-extrabold">Mode Monitoring Admin Operasional (Read-Only)</p>
+                        <p class="text-xs text-blue-800 mt-0.5">Sebagai <strong>Admin</strong>, Anda hanya melihat daftar anggota <strong>Security Lapangan</strong> beserta jadwal koridor dan kontak WA. Hak untuk membuat, mengedit, mereset password, mengubah role, atau menghapus akun pengguna hanya dimiliki oleh <strong>Super Admin</strong>.</p>
+                    </div>
+                </div>
+
                 <!-- Header -->
                 <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
                     <div>
-                        <h3 class="text-xl font-bold text-gray-800">Kelola User</h3>
-                        <p class="text-sm text-gray-500 mt-1">Manage semua akun pengguna sistem</p>
+                        <h3 class="text-xl font-extrabold text-slate-900" id="users-page-heading">Kelola User & Role</h3>
+                        <p class="text-sm text-slate-600 mt-1" id="users-page-sub">Tambah, edit, nonaktifkan, atau hapus akun petugas & administrator</p>
                     </div>
-                    <button onclick="openUserModal()" class="px-4 py-2.5 bg-primary hover:bg-primary-dark text-white rounded-lg text-sm font-medium transition-colors flex items-center gap-2 self-start">
+                    <button id="btn-add-user" data-super-only="true" onclick="openUserModal()" class="px-4 py-2.5 bg-primary hover:bg-primary-dark text-white rounded-xl text-sm font-bold transition-colors flex items-center gap-2 self-start shadow-sm">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
                         Tambah User Baru
                     </button>
                 </div>
 
+                <!-- Role Count Summary -->
+                <div id="users-role-summary" class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+                    <div class="bg-white rounded-xl border border-slate-200 p-3">
+                        <p class="text-[11px] font-bold text-slate-500 uppercase">Total Akun</p>
+                        <p class="text-xl font-extrabold text-slate-900" id="count-all-users">0</p>
+                    </div>
+                    <div class="bg-white rounded-xl border border-slate-200 p-3" data-super-only="true">
+                        <p class="text-[11px] font-bold text-purple-600 uppercase">Super Admin</p>
+                        <p class="text-xl font-extrabold text-purple-700" id="count-superadmin">0</p>
+                    </div>
+                    <div class="bg-white rounded-xl border border-slate-200 p-3" data-super-only="true">
+                        <p class="text-[11px] font-bold text-teal-600 uppercase">Admin</p>
+                        <p class="text-xl font-extrabold text-teal-700" id="count-admin">0</p>
+                    </div>
+                    <div class="bg-white rounded-xl border border-slate-200 p-3">
+                        <p class="text-[11px] font-bold text-blue-600 uppercase">Petugas Security</p>
+                        <p class="text-xl font-extrabold text-blue-700" id="count-security">0</p>
+                    </div>
+                </div>
+
                 <!-- Search & Filter -->
-                <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-4 mb-4">
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 mb-4">
                     <div class="flex flex-col sm:flex-row gap-3">
                         <div class="flex-1">
-                            <input type="text" id="user-search" placeholder="Cari username atau nama..." class="w-full px-4 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" oninput="filterUsers()">
+                            <input type="text" id="user-search" placeholder="Cari username atau nama petugas..." class="w-full px-4 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" oninput="filterUsers()">
                         </div>
-                        <select id="user-role-filter" class="px-4 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" onchange="filterUsers()">
+                        <select id="user-role-filter" data-super-only="true" class="px-4 py-2.5 border border-slate-300 rounded-xl text-sm font-medium focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" onchange="filterUsers()">
                             <option value="">Semua Role</option>
-                            <option value="super_admin">Super Admin</option>
-                            <option value="admin">Admin</option>
-                            <option value="security">Security</option>
+                            <option value="super_admin">👑 Super Admin</option>
+                            <option value="admin">🛡️ Admin</option>
+                            <option value="security">👮 Security</option>
                         </select>
                     </div>
                 </div>
 
                 <!-- Users Table -->
-                <div class="bg-white rounded-xl shadow-sm border border-gray-100">
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
                     <div class="table-responsive">
                         <table class="w-full">
                             <thead>
-                                <tr class="bg-gray-50 text-left">
-                                    <th class="px-4 py-3 text-xs font-semibold text-gray-500 uppercase">No</th>
-                                    <th class="px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Username</th>
-                                    <th class="px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Nama Lengkap</th>
-                                    <th class="px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Role</th>
-                                    <th class="px-4 py-3 text-xs font-semibold text-gray-500 uppercase">No HP</th>
-                                    <th class="px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Koridor</th>
-                                    <th class="px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Status</th>
-                                    <th class="px-4 py-3 text-xs font-semibold text-gray-500 uppercase text-center">Aksi</th>
+                                <tr class="bg-slate-50 text-left border-b border-slate-200">
+                                    <th class="px-4 py-3 text-xs font-bold text-slate-600 uppercase">No</th>
+                                    <th class="px-4 py-3 text-xs font-bold text-slate-600 uppercase">Username</th>
+                                    <th class="px-4 py-3 text-xs font-bold text-slate-600 uppercase">Nama Lengkap</th>
+                                    <th class="px-4 py-3 text-xs font-bold text-slate-600 uppercase">Role</th>
+                                    <th class="px-4 py-3 text-xs font-bold text-slate-600 uppercase">No HP / WA</th>
+                                    <th class="px-4 py-3 text-xs font-bold text-slate-600 uppercase">Koridor Tugas</th>
+                                    <th class="px-4 py-3 text-xs font-bold text-slate-600 uppercase">Status</th>
+                                    <th class="px-4 py-3 text-xs font-bold text-slate-600 uppercase text-center" id="users-action-th">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody id="users-table-body">
-                                <tr><td colspan="8" class="px-4 py-8 text-center text-gray-400">Memuat data...</td></tr>
+                                <tr><td colspan="8" class="px-4 py-8 text-center text-slate-400">Memuat data...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ==================== HAK AKSES ROLE PAGE (SUPER ADMIN ONLY) ==================== -->
+            <div id="page-roles" class="page-content hidden fade-in">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+                    <div>
+                        <h3 class="text-xl font-extrabold text-slate-900">🔐 Matriks Hak Akses Role</h3>
+                        <p class="text-sm text-slate-600 mt-1">Atur perbedaan wewenang antara Super Admin, Admin Operasional, dan Security</p>
+                    </div>
+                    <button onclick="saveRolePermissions()" class="px-4 py-2.5 bg-purple-700 hover:bg-purple-800 text-white rounded-xl text-sm font-bold transition-colors shadow-sm">
+                        💾 Simpan Hak Akses
+                    </button>
+                </div>
+
+                <div class="bg-purple-50 border border-purple-200 rounded-2xl p-4 mb-6 text-sm text-purple-900">
+                    <p class="font-bold">👑 Privilege Khusus Super Admin</p>
+                    <p class="text-xs mt-1 text-purple-800">Hak kelola akun user, reset password, hapus akun/role, audit log sistem, pengaturan koridor, dan backup database selalu terkunci eksklusif untuk <strong>Super Admin</strong> demi keamanan sistem PT Trans Banyumas.</p>
+                </div>
+
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden mb-6">
+                    <div class="table-responsive">
+                        <table class="w-full">
+                            <thead>
+                                <tr class="bg-slate-50 border-b border-slate-200 text-left">
+                                    <th class="px-5 py-3.5 text-xs font-bold text-slate-600 uppercase">Fitur / Hak Akses</th>
+                                    <th class="px-5 py-3.5 text-xs font-bold text-purple-700 uppercase text-center">👑 Super Admin</th>
+                                    <th class="px-5 py-3.5 text-xs font-bold text-teal-700 uppercase text-center">🛡️ Admin</th>
+                                    <th class="px-5 py-3.5 text-xs font-bold text-blue-700 uppercase text-center">👮 Security</th>
+                                </tr>
+                            </thead>
+                            <tbody id="role-permissions-body" class="divide-y divide-slate-100">
+                                <tr><td colspan="4" class="px-4 py-8 text-center text-slate-400">Memuat matriks hak akses...</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -297,49 +387,50 @@
                 <!-- Header -->
                 <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
                     <div>
-                        <h3 class="text-xl font-bold text-gray-800">Semua Laporan</h3>
-                        <p class="text-sm text-gray-500 mt-1">Riwayat semua laporan patroli</p>
+                        <h3 class="text-xl font-extrabold text-slate-900">Rekap & Semua Laporan Patroli</h3>
+                        <p class="text-sm text-slate-600 mt-1">Lihat pengirim, foto bukti lapangan, titik GPS Maps, serta tindak lanjut temuan</p>
                     </div>
-                    <div class="flex gap-2">
-                        <button onclick="exportReportsCSV()" class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg text-sm font-medium transition-colors flex items-center gap-2">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-                            Export CSV
+                    <div class="flex flex-wrap gap-2 no-print">
+                        <button onclick="window.print()" class="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-sm font-bold transition-colors flex items-center gap-1.5">
+                            🖨️ Cetak PDF
                         </button>
-                        <button onclick="deleteSelectedReports()" id="btn-delete-selected" class="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-sm font-medium transition-colors hidden items-center gap-2">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
-                            Hapus Terpilih
+                        <button id="btn-export-csv" onclick="exportReportsCSV()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-bold transition-colors flex items-center gap-2">
+                            📥 Export CSV
+                        </button>
+                        <button onclick="deleteSelectedReports()" id="btn-delete-selected" class="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-sm font-bold transition-colors hidden items-center gap-2">
+                            🗑️ Hapus Terpilih
                         </button>
                     </div>
                 </div>
 
                 <!-- Filter Bar -->
-                <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-4 mb-4">
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 mb-4 no-print">
                     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                         <div>
-                            <label class="text-xs font-medium text-gray-500 mb-1 block">Dari Tanggal</label>
-                            <input type="date" id="report-date-from" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" onchange="filterReports()">
+                            <label class="text-xs font-bold text-slate-600 mb-1 block">Dari Tanggal</label>
+                            <input type="date" id="report-date-from" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" onchange="filterReports()">
                         </div>
                         <div>
-                            <label class="text-xs font-medium text-gray-500 mb-1 block">Sampai Tanggal</label>
-                            <input type="date" id="report-date-to" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" onchange="filterReports()">
+                            <label class="text-xs font-bold text-slate-600 mb-1 block">Sampai Tanggal</label>
+                            <input type="date" id="report-date-to" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" onchange="filterReports()">
                         </div>
                         <div>
-                            <label class="text-xs font-medium text-gray-500 mb-1 block">Koridor</label>
-                            <select id="report-koridor-filter" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" onchange="filterReports()">
+                            <label class="text-xs font-bold text-slate-600 mb-1 block">Koridor</label>
+                            <select id="report-koridor-filter" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" onchange="filterReports()">
                                 <option value="">Semua Koridor</option>
                             </select>
                         </div>
                         <div>
-                            <label class="text-xs font-medium text-gray-500 mb-1 block">Status</label>
-                            <select id="report-status-filter" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" onchange="filterReports()">
+                            <label class="text-xs font-bold text-slate-600 mb-1 block">Status</label>
+                            <select id="report-status-filter" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" onchange="filterReports()">
                                 <option value="">Semua Status</option>
-                                <option value="aman">Aman</option>
-                                <option value="temuan">Temuan</option>
+                                <option value="aman">✅ Aman</option>
+                                <option value="temuan">⚠️ Temuan</option>
                             </select>
                         </div>
                         <div>
-                            <label class="text-xs font-medium text-gray-500 mb-1 block">Petugas</label>
-                            <select id="report-petugas-filter" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" onchange="filterReports()">
+                            <label class="text-xs font-bold text-slate-600 mb-1 block">Pengirim / Petugas</label>
+                            <select id="report-petugas-filter" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" onchange="filterReports()">
                                 <option value="">Semua Petugas</option>
                             </select>
                         </div>
@@ -347,30 +438,30 @@
                 </div>
 
                 <!-- Reports Table -->
-                <div class="bg-white rounded-xl shadow-sm border border-gray-100">
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
                     <div class="table-responsive">
                         <table class="w-full">
                             <thead>
-                                <tr class="bg-gray-50 text-left">
-                                    <th class="px-4 py-3"><input type="checkbox" id="select-all-reports" onchange="toggleSelectAllReports()" class="rounded"></th>
-                                    <th class="px-4 py-3 text-xs font-semibold text-gray-500 uppercase">No</th>
-                                    <th class="px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Tanggal/Waktu</th>
-                                    <th class="px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Petugas</th>
-                                    <th class="px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Koridor</th>
-                                    <th class="px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Shift</th>
-                                    <th class="px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Status</th>
-                                    <th class="px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Keterangan</th>
-                                    <th class="px-4 py-3 text-xs font-semibold text-gray-500 uppercase text-center">Aksi</th>
+                                <tr class="bg-slate-50 text-left border-b border-slate-200">
+                                    <th class="px-3 py-3 no-print"><input type="checkbox" id="select-all-reports" onchange="toggleSelectAllReports()" class="rounded"></th>
+                                    <th class="px-3 py-3 text-xs font-bold text-slate-600 uppercase">No</th>
+                                    <th class="px-3 py-3 text-xs font-bold text-slate-600 uppercase">Waktu</th>
+                                    <th class="px-3 py-3 text-xs font-bold text-slate-600 uppercase">Pengirim</th>
+                                    <th class="px-3 py-3 text-xs font-bold text-slate-600 uppercase">Koridor & Titik</th>
+                                    <th class="px-3 py-3 text-xs font-bold text-slate-600 uppercase">Foto Bukti</th>
+                                    <th class="px-3 py-3 text-xs font-bold text-slate-600 uppercase">GPS</th>
+                                    <th class="px-3 py-3 text-xs font-bold text-slate-600 uppercase">Status & TL</th>
+                                    <th class="px-3 py-3 text-xs font-bold text-slate-600 uppercase text-center no-print">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody id="reports-table-body">
-                                <tr><td colspan="9" class="px-4 py-8 text-center text-gray-400">Memuat data...</td></tr>
+                                <tr><td colspan="9" class="px-4 py-8 text-center text-slate-400">Memuat data...</td></tr>
                             </tbody>
                         </table>
                     </div>
                     <!-- Pagination -->
-                    <div class="p-4 border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-3">
-                        <p class="text-sm text-gray-500" id="reports-pagination-info">Menampilkan 0 dari 0 laporan</p>
+                    <div class="p-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 no-print">
+                        <p class="text-sm text-slate-600 font-medium" id="reports-pagination-info">Menampilkan 0 dari 0 laporan</p>
                         <div class="flex gap-1" id="reports-pagination-buttons"></div>
                     </div>
                 </div>
@@ -378,191 +469,201 @@
 
             <!-- ==================== STATISTIK PAGE ==================== -->
             <div id="page-stats" class="page-content hidden fade-in">
-                <!-- Header -->
                 <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
                     <div>
-                        <h3 class="text-xl font-bold text-gray-800">Statistik & Rekap</h3>
-                        <p class="text-sm text-gray-500 mt-1">Analisis data patroli keamanan</p>
+                        <h3 class="text-xl font-extrabold text-slate-900">Statistik & Rekap Bulanan</h3>
+                        <p class="text-sm text-slate-600 mt-1">Rekap per koridor, per pengirim, bukti foto & ringkasan temuan</p>
                     </div>
-                    <div class="flex gap-2">
-                        <input type="month" id="stats-month" class="px-4 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" onchange="loadStats()">
-                        <button onclick="exportStatsCSV()" class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg text-sm font-medium transition-colors flex items-center gap-2">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-                            CSV
+                    <div class="flex flex-wrap gap-2 no-print">
+                        <input type="month" id="stats-month" class="px-4 py-2 border border-slate-300 rounded-xl text-sm font-semibold focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none bg-white" onchange="loadStats()">
+                        <button onclick="window.print()" class="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-sm font-bold transition-colors">
+                            🖨️ Cetak
                         </button>
-                        <button onclick="shareStatsWA()" class="px-4 py-2 bg-green-500 hover:bg-green-600 text-white rounded-lg text-sm font-medium transition-colors flex items-center gap-2">
-                            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/></svg>
-                            Share WA
+                        <button onclick="exportStatsCSV()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-bold transition-colors flex items-center gap-2">
+                            📥 CSV
+                        </button>
+                        <button onclick="shareStatsWA()" class="px-4 py-2 bg-[#25D366] hover:bg-emerald-500 text-slate-900 rounded-xl text-sm font-extrabold transition-colors flex items-center gap-2">
+                            📲 Share WA
                         </button>
                     </div>
                 </div>
 
                 <!-- Stats Summary -->
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-                    <div class="bg-white rounded-xl p-5 shadow-sm border border-gray-100 text-center">
-                        <p class="text-sm text-gray-500 font-medium">Total Laporan</p>
-                        <p class="text-3xl font-bold text-gray-800 mt-2" id="stats-total">0</p>
+                    <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 text-center">
+                        <p class="text-sm text-slate-500 font-bold">Total Laporan Bulan Ini</p>
+                        <p class="text-3xl font-extrabold text-slate-900 mt-2" id="stats-total">0</p>
                     </div>
-                    <div class="bg-white rounded-xl p-5 shadow-sm border border-gray-100 text-center">
-                        <p class="text-sm text-gray-500 font-medium">Aman</p>
-                        <p class="text-3xl font-bold text-green-600 mt-2" id="stats-aman">0</p>
+                    <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 text-center">
+                        <p class="text-sm text-slate-500 font-bold">Kondisi Aman</p>
+                        <p class="text-3xl font-extrabold text-emerald-600 mt-2" id="stats-aman">0</p>
                     </div>
-                    <div class="bg-white rounded-xl p-5 shadow-sm border border-gray-100 text-center">
-                        <p class="text-sm text-gray-500 font-medium">Temuan</p>
-                        <p class="text-3xl font-bold text-red-600 mt-2" id="stats-temuan">0</p>
+                    <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 text-center">
+                        <p class="text-sm text-slate-500 font-bold">Laporan Temuan</p>
+                        <p class="text-3xl font-extrabold text-red-600 mt-2" id="stats-temuan">0</p>
                     </div>
                 </div>
 
-                <!-- Per Corridor Breakdown -->
+                <!-- Per Corridor & Officer Breakdown -->
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-                    <div class="bg-white rounded-xl shadow-sm border border-gray-100">
-                        <div class="p-4 border-b border-gray-100">
-                            <h4 class="font-semibold text-gray-800">Rekap Per Koridor</h4>
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200">
+                        <div class="p-4 border-b border-slate-100">
+                            <h4 class="font-extrabold text-slate-900">Rekap Per Koridor</h4>
                         </div>
                         <div class="p-4">
                             <div id="stats-corridor-breakdown" class="space-y-3">
-                                <p class="text-gray-400 text-sm text-center py-4">Memuat data...</p>
+                                <p class="text-slate-400 text-sm text-center py-4">Memuat data...</p>
                             </div>
                         </div>
                     </div>
 
-                    <div class="bg-white rounded-xl shadow-sm border border-gray-100">
-                        <div class="p-4 border-b border-gray-100">
-                            <h4 class="font-semibold text-gray-800">Rekap Per Petugas</h4>
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200">
+                        <div class="p-4 border-b border-slate-100">
+                            <h4 class="font-extrabold text-slate-900">Rekap Per Pengirim / Petugas</h4>
                         </div>
                         <div class="p-4">
                             <div id="stats-officer-breakdown" class="space-y-3">
-                                <p class="text-gray-400 text-sm text-center py-4">Memuat data...</p>
+                                <p class="text-slate-400 text-sm text-center py-4">Memuat data...</p>
                             </div>
                         </div>
+                    </div>
+                </div>
+
+                <!-- Monthly Photo & Reporter Recap Grid -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                    <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+                        <div>
+                            <h4 class="font-extrabold text-slate-900">📷 Galeri Rekap Foto Bukti & Pengirim (Bulan Ini)</h4>
+                            <p class="text-xs text-slate-500">Klik kartu untuk melihat detail laporan & koordinat lokasi</p>
+                        </div>
+                    </div>
+                    <div id="stats-photo-gallery" class="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                        <p class="text-slate-400 text-sm col-span-full text-center py-6">Memuat foto bukti...</p>
                     </div>
                 </div>
             </div>
 
-            <!-- ==================== AUDIT LOG PAGE ==================== -->
+            <!-- ==================== AUDIT LOG PAGE (SUPER ADMIN ONLY) ==================== -->
             <div id="page-audit" class="page-content hidden fade-in">
-                <!-- Header -->
                 <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
                     <div>
-                        <h3 class="text-xl font-bold text-gray-800">Audit Log</h3>
-                        <p class="text-sm text-gray-500 mt-1">Log aktivitas pengguna (read-only)</p>
+                        <h3 class="text-xl font-extrabold text-slate-900">Audit Log Sistem</h3>
+                        <p class="text-sm text-slate-600 mt-1">Catatan aktivitas keamanan khusus Super Admin (read-only)</p>
                     </div>
                 </div>
 
                 <!-- Filter -->
-                <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-4 mb-4">
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 mb-4">
                     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                         <div>
-                            <label class="text-xs font-medium text-gray-500 mb-1 block">Dari Tanggal</label>
-                            <input type="date" id="audit-date-from" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" onchange="filterAuditLogs()">
+                            <label class="text-xs font-bold text-slate-600 mb-1 block">Dari Tanggal</label>
+                            <input type="date" id="audit-date-from" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" onchange="filterAuditLogs()">
                         </div>
                         <div>
-                            <label class="text-xs font-medium text-gray-500 mb-1 block">Sampai Tanggal</label>
-                            <input type="date" id="audit-date-to" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" onchange="filterAuditLogs()">
+                            <label class="text-xs font-bold text-slate-600 mb-1 block">Sampai Tanggal</label>
+                            <input type="date" id="audit-date-to" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" onchange="filterAuditLogs()">
                         </div>
                         <div>
-                            <label class="text-xs font-medium text-gray-500 mb-1 block">User</label>
-                            <select id="audit-user-filter" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" onchange="filterAuditLogs()">
+                            <label class="text-xs font-bold text-slate-600 mb-1 block">User</label>
+                            <select id="audit-user-filter" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" onchange="filterAuditLogs()">
                                 <option value="">Semua User</option>
                             </select>
                         </div>
                         <div>
-                            <label class="text-xs font-medium text-gray-500 mb-1 block">Jenis Aksi</label>
-                            <select id="audit-action-filter" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" onchange="filterAuditLogs()">
+                            <label class="text-xs font-bold text-slate-600 mb-1 block">Jenis Aksi</label>
+                            <select id="audit-action-filter" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" onchange="filterAuditLogs()">
                                 <option value="">Semua Aksi</option>
                                 <option value="login">Login</option>
                                 <option value="logout">Logout</option>
                                 <option value="create">Create</option>
                                 <option value="update">Update</option>
                                 <option value="delete">Delete</option>
+                                <option value="reset">Reset Password</option>
                             </select>
                         </div>
                     </div>
                 </div>
 
                 <!-- Audit Table -->
-                <div class="bg-white rounded-xl shadow-sm border border-gray-100">
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
                     <div class="table-responsive">
                         <table class="w-full">
                             <thead>
-                                <tr class="bg-gray-50 text-left">
-                                    <th class="px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Waktu</th>
-                                    <th class="px-4 py-3 text-xs font-semibold text-gray-500 uppercase">User</th>
-                                    <th class="px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Aksi</th>
-                                    <th class="px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Detail</th>
-                                    <th class="px-4 py-3 text-xs font-semibold text-gray-500 uppercase">IP Address</th>
+                                <tr class="bg-slate-50 text-left border-b border-slate-200">
+                                    <th class="px-4 py-3 text-xs font-bold text-slate-600 uppercase">Waktu</th>
+                                    <th class="px-4 py-3 text-xs font-bold text-slate-600 uppercase">User</th>
+                                    <th class="px-4 py-3 text-xs font-bold text-slate-600 uppercase">Aksi</th>
+                                    <th class="px-4 py-3 text-xs font-bold text-slate-600 uppercase">Detail</th>
+                                    <th class="px-4 py-3 text-xs font-bold text-slate-600 uppercase">IP Address</th>
                                 </tr>
                             </thead>
                             <tbody id="audit-table-body">
-                                <tr><td colspan="5" class="px-4 py-8 text-center text-gray-400">Memuat data...</td></tr>
+                                <tr><td colspan="5" class="px-4 py-8 text-center text-slate-400">Memuat data...</td></tr>
                             </tbody>
                         </table>
                     </div>
-                    <!-- Pagination -->
-                    <div class="p-4 border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-3">
-                        <p class="text-sm text-gray-500" id="audit-pagination-info">Menampilkan 0 dari 0 log</p>
+                    <div class="p-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
+                        <p class="text-sm text-slate-500" id="audit-pagination-info">Menampilkan 0 dari 0 log</p>
                         <div class="flex gap-1" id="audit-pagination-buttons"></div>
                     </div>
                 </div>
             </div>
 
-            <!-- ==================== PENGATURAN PAGE ==================== -->
+            <!-- ==================== PENGATURAN PAGE (SUPER ADMIN ONLY) ==================== -->
             <div id="page-settings" class="page-content hidden fade-in">
                 <div class="max-w-3xl">
-                    <!-- Header -->
                     <div class="mb-6">
-                        <h3 class="text-xl font-bold text-gray-800">Pengaturan</h3>
-                        <p class="text-sm text-gray-500 mt-1">Konfigurasi sistem dan data master</p>
+                        <h3 class="text-xl font-extrabold text-slate-900">Pengaturan Sistem & Backup</h3>
+                        <p class="text-sm text-slate-600 mt-1">Konfigurasi koridor & backup database khusus Super Admin</p>
                     </div>
 
                     <!-- Manage Koridor -->
-                    <div class="bg-white rounded-xl shadow-sm border border-gray-100 mb-6">
-                        <div class="p-4 border-b border-gray-100 flex items-center justify-between">
-                            <h4 class="font-semibold text-gray-800">Daftar Koridor</h4>
-                            <button onclick="addKoridor()" class="px-3 py-1.5 bg-primary hover:bg-primary-dark text-white rounded-lg text-sm font-medium transition-colors">+ Tambah</button>
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 mb-6">
+                        <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+                            <h4 class="font-extrabold text-slate-900">Daftar Koridor Trans Banyumas</h4>
+                            <button onclick="addKoridor()" class="px-3 py-1.5 bg-primary hover:bg-primary-dark text-white rounded-xl text-sm font-bold transition-colors">+ Tambah</button>
                         </div>
                         <div class="p-4">
                             <div id="koridor-list" class="space-y-2">
-                                <p class="text-gray-400 text-sm text-center py-4">Memuat data...</p>
+                                <p class="text-slate-400 text-sm text-center py-4">Memuat data...</p>
                             </div>
                         </div>
                     </div>
 
                     <!-- System Info -->
-                    <div class="bg-white rounded-xl shadow-sm border border-gray-100 mb-6">
-                        <div class="p-4 border-b border-gray-100">
-                            <h4 class="font-semibold text-gray-800">Informasi Sistem</h4>
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 mb-6">
+                        <div class="p-4 border-b border-slate-100">
+                            <h4 class="font-extrabold text-slate-900">Informasi Sistem</h4>
                         </div>
                         <div class="p-4 space-y-3">
-                            <div class="flex items-center justify-between py-2 border-b border-gray-50">
-                                <span class="text-sm text-gray-600">Versi Aplikasi</span>
-                                <span class="text-sm font-medium text-gray-800" id="sys-version">1.0.0</span>
+                            <div class="flex items-center justify-between py-2 border-b border-slate-100">
+                                <span class="text-sm text-slate-600">Versi Aplikasi</span>
+                                <span class="text-sm font-bold text-slate-900" id="sys-version">2.0.0</span>
                             </div>
-                            <div class="flex items-center justify-between py-2 border-b border-gray-50">
-                                <span class="text-sm text-gray-600">Database</span>
-                                <span class="text-sm font-medium text-gray-800" id="sys-database">SQLite</span>
+                            <div class="flex items-center justify-between py-2 border-b border-slate-100">
+                                <span class="text-sm text-slate-600">Database</span>
+                                <span class="text-sm font-bold text-slate-900" id="sys-database">SQLite</span>
                             </div>
-                            <div class="flex items-center justify-between py-2 border-b border-gray-50">
-                                <span class="text-sm text-gray-600">Ukuran Database</span>
-                                <span class="text-sm font-medium text-gray-800" id="sys-db-size">-</span>
+                            <div class="flex items-center justify-between py-2 border-b border-slate-100">
+                                <span class="text-sm text-slate-600">Ukuran Database</span>
+                                <span class="text-sm font-bold text-slate-900" id="sys-db-size">-</span>
                             </div>
                             <div class="flex items-center justify-between py-2">
-                                <span class="text-sm text-gray-600">Total User Terdaftar</span>
-                                <span class="text-sm font-medium text-gray-800" id="sys-total-users">-</span>
+                                <span class="text-sm text-slate-600">Total User Terdaftar</span>
+                                <span class="text-sm font-bold text-slate-900" id="sys-total-users">-</span>
                             </div>
                         </div>
                     </div>
 
                     <!-- Backup -->
-                    <div class="bg-white rounded-xl shadow-sm border border-gray-100">
-                        <div class="p-4 border-b border-gray-100">
-                            <h4 class="font-semibold text-gray-800">Backup & Restore</h4>
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200">
+                        <div class="p-4 border-b border-slate-100">
+                            <h4 class="font-extrabold text-slate-900">Backup Database</h4>
                         </div>
                         <div class="p-4">
-                            <p class="text-sm text-gray-500 mb-4">Download backup database untuk menjaga keamanan data.</p>
-                            <button onclick="backupDatabase()" class="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium transition-colors flex items-center gap-2">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-                                Backup Database
+                            <p class="text-sm text-slate-600 mb-4">Download file database SQLite untuk arsip keamanan PT Trans Banyumas.</p>
+                            <button onclick="backupDatabase()" class="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-bold transition-colors flex items-center gap-2">
+                                📥 Backup Database Sekarang
                             </button>
                         </div>
                     </div>
@@ -577,49 +678,47 @@
     <div id="modal-user" class="fixed inset-0 z-50 hidden">
         <div class="modal-backdrop absolute inset-0" onclick="closeUserModal()"></div>
         <div class="relative z-10 flex items-center justify-center min-h-screen p-4">
-            <div class="bg-white rounded-2xl shadow-xl w-full max-w-md fade-in">
-                <div class="p-6 border-b border-gray-100 flex items-center justify-between">
-                    <h3 class="text-lg font-bold text-gray-800" id="user-modal-title">Tambah User Baru</h3>
-                    <button onclick="closeUserModal()" class="p-1 rounded-lg hover:bg-gray-100 text-gray-400 hover:text-gray-600 transition-colors">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                    </button>
+            <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md fade-in">
+                <div class="p-6 border-b border-slate-100 flex items-center justify-between">
+                    <h3 class="text-lg font-extrabold text-slate-900" id="user-modal-title">Tambah User Baru</h3>
+                    <button onclick="closeUserModal()" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition-colors">✕</button>
                 </div>
                 <form id="user-form" onsubmit="saveUser(event)" class="p-6 space-y-4">
                     <input type="hidden" id="user-id" value="">
                     <div>
-                        <label class="text-sm font-medium text-gray-700 mb-1 block">Username <span class="text-red-500">*</span></label>
-                        <input type="text" id="user-username" required class="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" placeholder="Masukkan username">
+                        <label class="text-sm font-bold text-slate-700 mb-1 block">Username <span class="text-red-500">*</span></label>
+                        <input type="text" id="user-username" required class="w-full px-4 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" placeholder="Huruf, angka, underscore (tanpa spasi)">
                     </div>
                     <div id="password-field">
-                        <label class="text-sm font-medium text-gray-700 mb-1 block">Password <span class="text-red-500">*</span></label>
-                        <input type="password" id="user-password" class="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" placeholder="Masukkan password">
+                        <label class="text-sm font-bold text-slate-700 mb-1 block">Password <span class="text-red-500">*</span></label>
+                        <input type="password" id="user-password" class="w-full px-4 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" placeholder="Minimal 6 karakter">
                     </div>
                     <div>
-                        <label class="text-sm font-medium text-gray-700 mb-1 block">Nama Lengkap <span class="text-red-500">*</span></label>
-                        <input type="text" id="user-nama" required class="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" placeholder="Masukkan nama lengkap">
+                        <label class="text-sm font-bold text-slate-700 mb-1 block">Nama Lengkap <span class="text-red-500">*</span></label>
+                        <input type="text" id="user-nama" required class="w-full px-4 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" placeholder="Masukkan nama lengkap petugas">
                     </div>
                     <div>
-                        <label class="text-sm font-medium text-gray-700 mb-1 block">Role <span class="text-red-500">*</span></label>
-                        <select id="user-role" required class="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none">
+                        <label class="text-sm font-bold text-slate-700 mb-1 block">Role / Jabatan <span class="text-red-500">*</span></label>
+                        <select id="user-role" required class="w-full px-4 py-2.5 border border-slate-300 rounded-xl text-sm font-medium focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none">
                             <option value="">Pilih Role</option>
-                            <option value="super_admin">Super Admin</option>
-                            <option value="admin">Admin</option>
-                            <option value="security">Security</option>
+                            <option value="super_admin">👑 Super Admin (Akses Penuh)</option>
+                            <option value="admin">🛡️ Admin / Koordinator (Monitoring)</option>
+                            <option value="security">👮 Security (Petugas Lapangan)</option>
                         </select>
                     </div>
                     <div>
-                        <label class="text-sm font-medium text-gray-700 mb-1 block">No HP</label>
-                        <input type="tel" id="user-nohp" class="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" placeholder="08xxxxxxxxxx">
+                        <label class="text-sm font-bold text-slate-700 mb-1 block">No HP / WhatsApp</label>
+                        <input type="tel" id="user-nohp" class="w-full px-4 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" placeholder="08xxxxxxxxxx">
                     </div>
                     <div>
-                        <label class="text-sm font-medium text-gray-700 mb-1 block">Koridor Default</label>
-                        <select id="user-koridor" class="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none">
+                        <label class="text-sm font-bold text-slate-700 mb-1 block">Koridor Default</label>
+                        <select id="user-koridor" class="w-full px-4 py-2.5 border border-slate-300 rounded-xl text-sm font-medium focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none">
                             <option value="">Pilih Koridor</option>
                         </select>
                     </div>
                     <div class="flex gap-3 pt-2">
-                        <button type="button" onclick="closeUserModal()" class="flex-1 px-4 py-2.5 border border-gray-300 text-gray-700 rounded-lg text-sm font-medium hover:bg-gray-50 transition-colors">Batal</button>
-                        <button type="submit" id="user-submit-btn" class="flex-1 px-4 py-2.5 bg-primary hover:bg-primary-dark text-white rounded-lg text-sm font-medium transition-colors">Simpan</button>
+                        <button type="button" onclick="closeUserModal()" class="flex-1 px-4 py-2.5 border border-slate-300 text-slate-700 rounded-xl text-sm font-bold hover:bg-slate-50 transition-colors">Batal</button>
+                        <button type="submit" id="user-submit-btn" class="flex-1 px-4 py-2.5 bg-primary hover:bg-primary-dark text-white rounded-xl text-sm font-bold transition-colors">Simpan</button>
                     </div>
                 </form>
             </div>
@@ -630,27 +729,25 @@
     <div id="modal-reset-password" class="fixed inset-0 z-50 hidden">
         <div class="modal-backdrop absolute inset-0" onclick="closeResetPasswordModal()"></div>
         <div class="relative z-10 flex items-center justify-center min-h-screen p-4">
-            <div class="bg-white rounded-2xl shadow-xl w-full max-w-sm fade-in">
-                <div class="p-6 border-b border-gray-100 flex items-center justify-between">
-                    <h3 class="text-lg font-bold text-gray-800">Reset Password</h3>
-                    <button onclick="closeResetPasswordModal()" class="p-1 rounded-lg hover:bg-gray-100 text-gray-400 hover:text-gray-600 transition-colors">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                    </button>
+            <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm fade-in">
+                <div class="p-6 border-b border-slate-100 flex items-center justify-between">
+                    <h3 class="text-lg font-extrabold text-slate-900">Reset Password</h3>
+                    <button onclick="closeResetPasswordModal()" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700">✕</button>
                 </div>
                 <form onsubmit="submitResetPassword(event)" class="p-6 space-y-4">
                     <input type="hidden" id="reset-user-id" value="">
-                    <p class="text-sm text-gray-600">Reset password untuk user: <strong id="reset-user-name">-</strong></p>
+                    <p class="text-sm text-slate-600">Reset password untuk user: <strong class="text-slate-900" id="reset-user-name">-</strong></p>
                     <div>
-                        <label class="text-sm font-medium text-gray-700 mb-1 block">Password Baru <span class="text-red-500">*</span></label>
-                        <input type="password" id="reset-password" required minlength="6" class="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" placeholder="Minimal 6 karakter">
+                        <label class="text-sm font-bold text-slate-700 mb-1 block">Password Baru <span class="text-red-500">*</span></label>
+                        <input type="password" id="reset-password" required minlength="6" class="w-full px-4 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" placeholder="Minimal 6 karakter">
                     </div>
                     <div>
-                        <label class="text-sm font-medium text-gray-700 mb-1 block">Konfirmasi Password <span class="text-red-500">*</span></label>
-                        <input type="password" id="reset-password-confirm" required minlength="6" class="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" placeholder="Ulangi password baru">
+                        <label class="text-sm font-bold text-slate-700 mb-1 block">Konfirmasi Password <span class="text-red-500">*</span></label>
+                        <input type="password" id="reset-password-confirm" required minlength="6" class="w-full px-4 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" placeholder="Ulangi password baru">
                     </div>
                     <div class="flex gap-3 pt-2">
-                        <button type="button" onclick="closeResetPasswordModal()" class="flex-1 px-4 py-2.5 border border-gray-300 text-gray-700 rounded-lg text-sm font-medium hover:bg-gray-50 transition-colors">Batal</button>
-                        <button type="submit" class="flex-1 px-4 py-2.5 bg-warning hover:bg-yellow-600 text-white rounded-lg text-sm font-medium transition-colors">Reset Password</button>
+                        <button type="button" onclick="closeResetPasswordModal()" class="flex-1 px-4 py-2.5 border border-slate-300 text-slate-700 rounded-xl text-sm font-bold hover:bg-slate-50">Batal</button>
+                        <button type="submit" class="flex-1 px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-sm font-bold">Reset Password</button>
                     </div>
                 </form>
             </div>
@@ -661,17 +758,32 @@
     <div id="modal-report-detail" class="fixed inset-0 z-50 hidden">
         <div class="modal-backdrop absolute inset-0" onclick="closeReportDetailModal()"></div>
         <div class="relative z-10 flex items-center justify-center min-h-screen p-4">
-            <div class="bg-white rounded-2xl shadow-xl w-full max-w-lg fade-in max-h-[90vh] overflow-y-auto">
-                <div class="p-6 border-b border-gray-100 flex items-center justify-between sticky top-0 bg-white rounded-t-2xl">
-                    <h3 class="text-lg font-bold text-gray-800">Detail Laporan</h3>
-                    <button onclick="closeReportDetailModal()" class="p-1 rounded-lg hover:bg-gray-100 text-gray-400 hover:text-gray-600 transition-colors">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                    </button>
+            <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl fade-in max-h-[90vh] overflow-y-auto">
+                <div class="p-5 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white rounded-t-2xl z-10">
+                    <h3 class="text-lg font-extrabold text-slate-900">📋 Detail Laporan & Bukti Patroli</h3>
+                    <button onclick="closeReportDetailModal()" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-900 font-bold">✕</button>
                 </div>
-                <div class="p-6" id="report-detail-content">
-                    <p class="text-gray-400 text-center">Memuat...</p>
+                <div class="p-5" id="report-detail-content">
+                    <p class="text-slate-400 text-center py-8">Memuat...</p>
                 </div>
             </div>
+        </div>
+    </div>
+
+    <!-- Admin Photo Lightbox -->
+    <div id="admin-lightbox" class="fixed inset-0 z-[70] hidden bg-black/95 flex flex-col">
+        <div class="flex justify-between items-center p-4 text-white">
+            <span id="admin-lightbox-counter" class="text-sm font-bold">1 / 1</span>
+            <button onclick="closeAdminLightbox()" class="bg-white/20 hover:bg-white/30 w-9 h-9 rounded-full font-bold">✕</button>
+        </div>
+        <div class="flex-1 flex items-center justify-center px-4 overflow-hidden">
+            <img id="admin-lightbox-img" src="" class="max-h-[72vh] w-auto object-contain rounded-xl shadow-2xl">
+        </div>
+        <p id="admin-lightbox-caption" class="text-white text-xs text-center px-4 pb-2 font-medium"></p>
+        <div class="grid grid-cols-3 gap-2 p-4 max-w-lg mx-auto w-full">
+            <button onclick="prevAdminFoto()" class="bg-white/20 hover:bg-white/30 text-white py-2.5 rounded-xl font-bold text-sm">← Sebelumnya</button>
+            <button onclick="downloadAdminFoto()" class="bg-white text-slate-900 py-2.5 rounded-xl font-extrabold text-sm">⬇️ Download</button>
+            <button onclick="nextAdminFoto()" class="bg-white/20 hover:bg-white/30 text-white py-2.5 rounded-xl font-bold text-sm">Berikutnya →</button>
         </div>
     </div>
 
@@ -679,16 +791,16 @@
     <div id="modal-confirm" class="fixed inset-0 z-[60] hidden">
         <div class="modal-backdrop absolute inset-0"></div>
         <div class="relative z-10 flex items-center justify-center min-h-screen p-4">
-            <div class="bg-white rounded-2xl shadow-xl w-full max-w-sm fade-in">
+            <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm fade-in">
                 <div class="p-6 text-center">
                     <div class="w-14 h-14 mx-auto mb-4 rounded-full bg-red-100 flex items-center justify-center">
                         <svg class="w-7 h-7 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.268 16.5c-.77.833.192 2.5 1.732 2.5z"/></svg>
                     </div>
-                    <h3 class="text-lg font-bold text-gray-800 mb-2" id="confirm-title">Konfirmasi</h3>
-                    <p class="text-sm text-gray-600 mb-6" id="confirm-message">Apakah Anda yakin?</p>
+                    <h3 class="text-lg font-extrabold text-slate-900 mb-2" id="confirm-title">Konfirmasi</h3>
+                    <p class="text-sm text-slate-600 mb-6" id="confirm-message">Apakah Anda yakin?</p>
                     <div class="flex gap-3">
-                        <button onclick="closeConfirmDialog(false)" class="flex-1 px-4 py-2.5 border border-gray-300 text-gray-700 rounded-lg text-sm font-medium hover:bg-gray-50 transition-colors">Batal</button>
-                        <button onclick="closeConfirmDialog(true)" id="confirm-btn" class="flex-1 px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-sm font-medium transition-colors">Hapus</button>
+                        <button onclick="closeConfirmDialog(false)" class="flex-1 px-4 py-2.5 border border-slate-300 text-slate-700 rounded-xl text-sm font-bold hover:bg-slate-50 transition-colors">Batal</button>
+                        <button onclick="closeConfirmDialog(true)" id="confirm-btn" class="flex-1 px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl text-sm font-bold transition-colors">Hapus</button>
                     </div>
                 </div>
             </div>

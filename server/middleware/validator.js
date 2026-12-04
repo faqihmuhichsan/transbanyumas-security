@@ -22,7 +22,7 @@ const createUserRules = [
     .matches(/^[a-zA-Z0-9_]+$/).withMessage('Username hanya boleh huruf, angka, dan underscore.'),
   body('password')
     .notEmpty().withMessage('Password wajib diisi.')
-    .isLength({ min: 8 }).withMessage('Password minimal 8 karakter.'),
+    .isLength({ min: 6 }).withMessage('Password minimal 6 karakter.'),
   body('nama_lengkap')
     .trim()
     .notEmpty().withMessage('Nama lengkap wajib diisi.')
@@ -33,7 +33,7 @@ const createUserRules = [
   body('no_hp')
     .optional({ values: 'falsy' })
     .trim()
-    .isMobilePhone('id-ID').withMessage('Nomor HP tidak valid.'),
+    .isLength({ max: 25 }).withMessage('Nomor HP maksimal 25 karakter.'),
   body('koridor_default')
     .optional({ values: 'falsy' })
     .trim()
@@ -51,7 +51,8 @@ const updateUserRules = [
     .isIn(['super_admin', 'admin', 'security']).withMessage('Role tidak valid.'),
   body('no_hp')
     .optional({ values: 'falsy' })
-    .trim(),
+    .trim()
+    .isLength({ max: 25 }).withMessage('Nomor HP maksimal 25 karakter.'),
   body('koridor_default')
     .optional({ values: 'falsy' })
     .trim()
@@ -90,7 +91,7 @@ const createLaporanRules = [
     .isFloat({ min: -180, max: 180 }).withMessage('Longitude tidak valid.'),
   body('gps_akurasi')
     .optional({ values: 'falsy' })
-    .isInt({ min: 0 }).withMessage('Akurasi GPS tidak valid.'),
+    .isFloat({ min: 0 }).withMessage('Akurasi GPS tidak valid.'),
   body('items_cek')
     .optional(),
   body('fotos')
@@ -104,15 +105,7 @@ const changePasswordRules = [
     .notEmpty().withMessage('Password lama wajib diisi.'),
   body('password_baru')
     .notEmpty().withMessage('Password baru wajib diisi.')
-    .isLength({ min: 8 }).withMessage('Password baru minimal 8 karakter.'),
-  body('konfirmasi_password')
-    .notEmpty().withMessage('Konfirmasi password wajib diisi.')
-    .custom((value, { req }) => {
-      if (value !== req.body.password_baru) {
-        throw new Error('Konfirmasi password tidak cocok.');
-      }
-      return true;
-    }),
+    .isLength({ min: 6 }).withMessage('Password baru minimal 6 karakter.'),
 ];
 
 module.exports = {

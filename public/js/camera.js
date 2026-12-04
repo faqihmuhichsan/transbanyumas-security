@@ -1,10 +1,10 @@
 /**
- * Camera & Photo Capture Module
+ * Camera, Photo Capture & Image Sharing Helper Module
  * Trans Banyumas Security Patrol
  */
 
-let fotoList = []; // stores uploaded file paths or compressed dataUrls
-let fotoBlobs = []; // stores compressed blobs to upload to server
+let fotoList = []; // stores compressed DataURLs
+let fotoBlobs = []; // stores compressed Blobs
 let stream = null;
 let facing = 'environment';
 let lightboxList = [];
@@ -32,8 +32,8 @@ async function bukaKamera() {
     document.getElementById('kameraAktif').classList.remove('hidden');
     document.getElementById('kameraPlaceholder').classList.add('hidden');
     document.getElementById('hasilBox').classList.add('hidden');
-  } catch (e) {
-    showToast('Kamera tidak bisa dibuka. Silakan pakai pilihan Galeri.', 'err');
+  } catch {
+    showToast('Kamera tidak tersedia/ditolak. Gunakan tombol PILIH GALERI.', 'warn');
   }
 }
 
@@ -59,9 +59,9 @@ function kompresFoto(dataURL, cb) {
     ctx.drawImage(img, 0, 0, w, h);
 
     c.toBlob((blob) => {
-      const compressedUrl = c.toDataURL('image/jpeg', 0.7);
+      const compressedUrl = c.toDataURL('image/jpeg', 0.72);
       cb(compressedUrl, blob);
-    }, 'image/jpeg', 0.7);
+    }, 'image/jpeg', 0.72);
   };
   img.src = dataURL;
 }
@@ -76,7 +76,6 @@ function jepret() {
   const rawUrl = c.toDataURL('image/jpeg', 0.85);
   kompresFoto(rawUrl, (kecil, blob) => {
     document.getElementById('hasilFoto').src = kecil;
-    document.getElementById('hasilFoto').dataset.blob = kecil;
     window._lastCapturedBlob = blob;
     document.getElementById('hasilBox').classList.remove('hidden');
     document.getElementById('kameraAktif').classList.add('hidden');
@@ -133,8 +132,8 @@ function renderGaleri() {
     const d = document.createElement('div');
     d.className = 'relative';
     d.innerHTML = `
-      <img onclick="bukaLightboxFoto(${i}, 'form')" src="${src}" loading="lazy" class="w-full h-[80px] object-cover rounded-xl border cursor-pointer hover:opacity-90">
-      <button onclick="hapusFoto(${i})" class="absolute -top-1 -right-1 bg-red-600 text-white w-5 h-5 rounded-full text-[10px] font-bold shadow">×</button>
+      <img onclick="bukaLightboxFoto(${i}, 'form')" src="${src}" loading="lazy" class="w-full h-20 object-cover rounded-xl border border-slate-200 cursor-pointer hover:opacity-90 shadow-sm">
+      <button type="button" onclick="hapusFoto(${i})" class="absolute -top-1.5 -right-1.5 bg-red-600 text-white w-5 h-5 rounded-full text-xs font-extrabold shadow flex items-center justify-center">×</button>
     `;
     g.appendChild(d);
   });
@@ -160,9 +159,15 @@ function bukaLightboxFoto(idx, sumber) {
   if (sumber === 'form') {
     lightboxList = fotoList.slice();
     lightboxJudul = 'Bukti Foto - Form';
+  } else if (window.lastSavedUrls && window.lastSavedUrls.length && sumber === 'saved') {
+    lightboxList = window.lastSavedUrls.slice();
+    lightboxJudul = (window.laporanTerakhir && window.laporanTerakhir.titik) || 'Bukti Foto';
   } else if (window.laporanTerakhir && window.laporanTerakhir.fotos) {
-    lightboxList = window.laporanTerakhir.fotos.map(f => f.file_path);
-    lightboxJudul = window.laporanTerakhir.titik;
+    lightboxList = window.laporanTerakhir.fotos.map(f => {
+      const raw = typeof f === 'string' ? f : f.file_path;
+      return API.resolveMediaUrl ? API.resolveMediaUrl(raw) : raw;
+    });
+    lightboxJudul = window.laporanTerakhir.titik || 'Bukti Foto';
   } else return;
 
   lightboxIdx = idx;
@@ -197,9 +202,35 @@ function downloadFotoAktif() {
   if (!lightboxList.length) return;
   const a = document.createElement('a');
   a.href = lightboxList[lightboxIdx];
-  a.download = `bukti-foto-${lightboxIdx + 1}.jpg`;
+  a.download = `bukti-patroli-${lightboxIdx + 1}.jpg`;
   a.click();
   showToast('Foto berhasil di-download 📥', 'ok');
+}
+
+/**
+ * Converts an image URL / DataURL to PNG Blob for ClipboardItem (paste directly into WhatsApp Web on Laptop!)
+ */
+async function copyImageSrcToClipboard(src) {
+  if (!src) throw new Error('Tidak ada gambar untuk disalin.');
+  if (!navigator.clipboard || typeof ClipboardItem === 'undefined') {
+    throw new Error('Browser tidak mendukung salin gambar langsung ke clipboard.');
+  }
+
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  await new Promise((resolve, reject) => {
+    img.onload = resolve;
+    img.onerror = reject;
+    img.src = src;
+  });
+
+  const c = document.createElement('canvas');
+  c.width = img.naturalWidth || img.width;
+  c.height = img.naturalHeight || img.height;
+  c.getContext('2d').drawImage(img, 0, 0);
+
+  const pngBlob = await new Promise((resolve) => c.toBlob(resolve, 'image/png'));
+  await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
 }
 
 window.bukaKamera = bukaKamera;
@@ -215,7 +246,9 @@ window.nextFoto = nextFoto;
 window.prevFoto = prevFoto;
 window.tutupLightbox = tutupLightbox;
 window.downloadFotoAktif = downloadFotoAktif;
+window.copyImageSrcToClipboard = copyImageSrcToClipboard;
 window.getFotoBlobs = () => fotoBlobs;
+window.getFotoUrls = () => fotoList;
 window.resetFotoList = () => {
   fotoList = [];
   fotoBlobs = [];

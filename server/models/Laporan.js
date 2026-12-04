@@ -1,32 +1,33 @@
 /**
- * Laporan (Patrol Report) model - CRUD and stats
+ * Laporan (Patrol Report) model - CRUD, Tindak Lanjut, and Stats
  */
 const db = require('../config/database');
 
 const Laporan = {
   /**
-   * Find a single laporan by ID, including photos and user info
-   * @param {number} id
-   * @returns {object|undefined}
+   * Find a single laporan by ID, including photos and sender profile info
    */
   findById(id) {
     const laporan = db.prepare(`
-      SELECT l.*, u.nama_lengkap, u.username
+      SELECT l.*,
+             COALESCE(u.nama_lengkap, l.petugas_nama, 'Petugas') as nama_lengkap,
+             COALESCE(u.username, l.petugas_username, '-') as username,
+             u.no_hp as no_hp_petugas,
+             u.koridor_default as koridor_petugas
       FROM laporan l
-      JOIN users u ON l.user_id = u.id
+      LEFT JOIN users u ON l.user_id = u.id
       WHERE l.id = ?
     `).get(id);
 
     if (laporan) {
-      laporan.fotos = db.prepare('SELECT * FROM foto_laporan WHERE laporan_id = ?').all(id);
+      laporan.fotos = db.prepare('SELECT id, file_path, original_name, file_size FROM foto_laporan WHERE laporan_id = ?').all(id);
+      laporan.jumlah_foto = laporan.fotos.length;
     }
     return laporan;
   },
 
   /**
    * List laporan with filters and pagination
-   * @param {object} opts
-   * @returns {{ data: object[], total: number, page: number, limit: number, totalPages: number }}
    */
   findAll({ page = 1, limit = 20, koridor, shift, status, tanggal_mulai, tanggal_selesai, user_id, search } = {}) {
     const offset = (page - 1) * limit;
@@ -34,8 +35,8 @@ const Laporan = {
     const params = [];
 
     if (koridor) {
-      where += ' AND l.koridor = ?';
-      params.push(koridor);
+      where += ' AND l.koridor LIKE ?';
+      params.push(`%${koridor}%`);
     }
     if (shift) {
       where += ' AND l.shift = ?';
@@ -58,27 +59,31 @@ const Laporan = {
       params.push(tanggal_selesai);
     }
     if (search) {
-      where += ' AND (l.titik LIKE ? OR l.catatan LIKE ? OR u.nama_lengkap LIKE ?)';
-      params.push(`%${search}%`, `%${search}%`, `%${search}%`);
+      where += " AND (l.titik LIKE ? OR l.catatan LIKE ? OR COALESCE(u.nama_lengkap, l.petugas_nama, '') LIKE ? OR COALESCE(u.username, l.petugas_username, '') LIKE ?)";
+      params.push(`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`);
     }
 
     const total = db.prepare(`
       SELECT COUNT(*) as count FROM laporan l
-      JOIN users u ON l.user_id = u.id
+      LEFT JOIN users u ON l.user_id = u.id
       ${where}
     `).get(...params).count;
 
     const data = db.prepare(`
-      SELECT l.*, u.nama_lengkap, u.username
+      SELECT l.*,
+             COALESCE(u.nama_lengkap, l.petugas_nama, 'Petugas') as nama_lengkap,
+             COALESCE(u.username, l.petugas_username, '-') as username,
+             u.no_hp as no_hp_petugas,
+             u.koridor_default as koridor_petugas
       FROM laporan l
-      JOIN users u ON l.user_id = u.id
+      LEFT JOIN users u ON l.user_id = u.id
       ${where}
-      ORDER BY l.waktu_patroli DESC
+      ORDER BY l.waktu_patroli DESC, l.id DESC
       LIMIT ? OFFSET ?
     `).all(...params, limit, offset);
 
-    // Attach photos for each laporan
-    const stmtFotos = db.prepare('SELECT file_path, original_name FROM foto_laporan WHERE laporan_id = ?');
+    // Attach all proof photos for each laporan
+    const stmtFotos = db.prepare('SELECT id, file_path, original_name, file_size FROM foto_laporan WHERE laporan_id = ?');
     data.forEach(row => {
       row.fotos = stmtFotos.all(row.id);
       row.jumlah_foto = row.fotos.length;
@@ -87,26 +92,21 @@ const Laporan = {
     return { data, total, page, limit, totalPages: Math.ceil(total / limit) };
   },
 
-  /**
-   * Find all laporan by a specific user
-   * @param {number} userId
-   * @param {object} opts - pagination
-   * @returns {{ data: object[], total: number }}
-   */
   findByUserId(userId, { page = 1, limit = 20 } = {}) {
     return this.findAll({ page, limit, user_id: userId });
   },
 
   /**
-   * Create a new laporan and optionally attach photos
-   * @param {object} data
-   * @param {Array<{file_path: string, original_name: string, file_size: number}>} [fotos]
-   * @returns {object} created laporan
+   * Create a new laporan and attach photos
    */
   create(data, fotos = []) {
     const insertLaporan = db.prepare(`
-      INSERT INTO laporan (user_id, koridor, shift, jam_shift, titik, items_cek, status, kondisi, prioritas, catatan, gps_lat, gps_lng, gps_akurasi, gps_dilewati, waktu_patroli)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))
+      INSERT INTO laporan (
+        user_id, petugas_nama, petugas_username, koridor, shift, jam_shift,
+        titik, items_cek, status, kondisi, prioritas, catatan,
+        gps_lat, gps_lng, gps_akurasi, gps_dilewati, waktu_patroli
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))
     `);
 
     const insertFoto = db.prepare(`
@@ -117,6 +117,8 @@ const Laporan = {
     const transaction = db.transaction((reportData, photos) => {
       const result = insertLaporan.run(
         reportData.user_id,
+        reportData.petugas_nama || null,
+        reportData.petugas_username || null,
         reportData.koridor,
         reportData.shift,
         reportData.jam_shift || null,
@@ -128,7 +130,7 @@ const Laporan = {
         reportData.catatan || null,
         reportData.gps_lat || null,
         reportData.gps_lng || null,
-        reportData.gps_akurasi || null,
+        reportData.gps_akurasi ? Math.round(Number(reportData.gps_akurasi)) : null,
         reportData.gps_dilewati || 0,
         reportData.waktu_patroli || null
       );
@@ -152,20 +154,27 @@ const Laporan = {
   },
 
   /**
-   * Delete a laporan and its photos
-   * @param {number} id
-   * @returns {boolean}
+   * Update supervisor/admin follow-up (tindak lanjut) status & note
    */
+  updateTindakLanjut(id, { status, catatan, oleh }) {
+    db.prepare(`
+      UPDATE laporan
+      SET tindak_lanjut_status = ?,
+          tindak_lanjut_catatan = ?,
+          tindak_lanjut_oleh = ?,
+          tindak_lanjut_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(status, catatan || null, oleh || null, id);
+    return this.findById(id);
+  },
+
   delete(id) {
-    // Photos are cascade-deleted via FK constraint
     const result = db.prepare('DELETE FROM laporan WHERE id = ?').run(id);
     return result.changes > 0;
   },
 
   /**
    * Get today's statistics
-   * @param {object} [filters] - optional koridor filter
-   * @returns {object}
    */
   getStats({ koridor, tanggal } = {}) {
     const dateFilter = tanggal || new Date().toISOString().slice(0, 10);
@@ -180,8 +189,8 @@ const Laporan = {
     const total = db.prepare(`SELECT COUNT(*) as count FROM laporan l ${where}`).get(...params).count;
     const aman = db.prepare(`SELECT COUNT(*) as count FROM laporan l ${where} AND l.status = 'aman'`).get(...params).count;
     const temuan = db.prepare(`SELECT COUNT(*) as count FROM laporan l ${where} AND l.status = 'temuan'`).get(...params).count;
+    const securityAktif = db.prepare("SELECT COUNT(*) as count FROM users WHERE role = 'security' AND is_active = 1").get().count;
 
-    // Breakdown by koridor
     const byKoridor = db.prepare(`
       SELECT l.koridor, COUNT(*) as total,
         SUM(CASE WHEN l.status = 'aman' THEN 1 ELSE 0 END) as aman,
@@ -191,7 +200,6 @@ const Laporan = {
       ORDER BY l.koridor
     `).all(...params);
 
-    // Breakdown by shift
     const byShift = db.prepare(`
       SELECT l.shift, COUNT(*) as total
       FROM laporan l ${where}
@@ -199,23 +207,37 @@ const Laporan = {
       ORDER BY l.shift
     `).all(...params);
 
-    return { tanggal: dateFilter, total, aman, temuan, byKoridor, byShift };
+    return {
+      tanggal: dateFilter,
+      total,
+      total_hari_ini: total,
+      totalLaporan: total,
+      aman,
+      temuan,
+      securityAktif,
+      byKoridor,
+      byShift,
+    };
   },
 
   /**
-   * Get monthly recap
-   * @param {object} opts
-   * @param {number} opts.bulan - month (1-12)
-   * @param {number} opts.tahun - year
-   * @param {string} [opts.koridor]
-   * @returns {object}
+   * Get monthly recap - accepts either (bulan="2026-12") OR (bulan=12, tahun=2026)
    */
   getRekapBulanan({ bulan, tahun, koridor } = {}) {
     const now = new Date();
-    const month = bulan || (now.getMonth() + 1);
-    const year = tahun || now.getFullYear();
-    const monthStr = String(month).padStart(2, '0');
+    let month = now.getMonth() + 1;
+    let year = now.getFullYear();
 
+    if (typeof bulan === 'string' && bulan.includes('-')) {
+      const parts = bulan.split('-');
+      year = parseInt(parts[0], 10) || year;
+      month = parseInt(parts[1], 10) || month;
+    } else {
+      if (bulan) month = parseInt(bulan, 10) || month;
+      if (tahun) year = parseInt(tahun, 10) || year;
+    }
+
+    const monthStr = String(month).padStart(2, '0');
     let where = "WHERE strftime('%Y-%m', l.waktu_patroli) = ?";
     const params = [`${year}-${monthStr}`];
 
@@ -228,7 +250,6 @@ const Laporan = {
     const aman = db.prepare(`SELECT COUNT(*) as count FROM laporan l ${where} AND l.status = 'aman'`).get(...params).count;
     const temuan = db.prepare(`SELECT COUNT(*) as count FROM laporan l ${where} AND l.status = 'temuan'`).get(...params).count;
 
-    // Daily breakdown
     const daily = db.prepare(`
       SELECT DATE(l.waktu_patroli) as tanggal, COUNT(*) as total,
         SUM(CASE WHEN l.status = 'aman' THEN 1 ELSE 0 END) as aman,
@@ -238,7 +259,6 @@ const Laporan = {
       ORDER BY tanggal
     `).all(...params);
 
-    // By koridor
     const byKoridor = db.prepare(`
       SELECT l.koridor, COUNT(*) as total,
         SUM(CASE WHEN l.status = 'aman' THEN 1 ELSE 0 END) as aman,
@@ -248,19 +268,31 @@ const Laporan = {
       ORDER BY l.koridor
     `).all(...params);
 
-    // By user
     const byUser = db.prepare(`
-      SELECT u.nama_lengkap, COUNT(*) as total,
+      SELECT COALESCE(u.nama_lengkap, l.petugas_nama, 'Eks-Petugas') as nama_lengkap,
+        COALESCE(u.username, l.petugas_username, '-') as username,
+        COUNT(*) as total,
         SUM(CASE WHEN l.status = 'aman' THEN 1 ELSE 0 END) as aman,
         SUM(CASE WHEN l.status = 'temuan' THEN 1 ELSE 0 END) as temuan
       FROM laporan l
-      JOIN users u ON l.user_id = u.id
+      LEFT JOIN users u ON l.user_id = u.id
       ${where}
-      GROUP BY l.user_id
+      GROUP BY COALESCE(u.username, l.petugas_username, l.petugas_nama)
       ORDER BY total DESC
     `).all(...params);
 
-    return { bulan: month, tahun: year, total, aman, temuan, daily, byKoridor, byUser };
+    return {
+      bulan: month,
+      tahun: year,
+      total,
+      aman,
+      temuan,
+      daily,
+      byKoridor,
+      perKoridor: byKoridor,
+      byUser,
+      perPetugas: byUser,
+    };
   },
 };
 

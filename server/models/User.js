@@ -35,15 +35,19 @@ const User = {
   },
 
   /**
+   * Count active super admins to avoid locking out the system
+   * @returns {number}
+   */
+  countSuperAdmins() {
+    return db.prepare("SELECT COUNT(*) as count FROM users WHERE role = 'super_admin' AND is_active = 1").get().count;
+  },
+
+  /**
    * Get all users with optional pagination and search
    * @param {object} opts
-   * @param {number} opts.page
-   * @param {number} opts.limit
-   * @param {string} [opts.search]
-   * @param {string} [opts.role]
    * @returns {{ data: object[], total: number }}
    */
-  findAll({ page = 1, limit = 20, search, role } = {}) {
+  findAll({ page = 1, limit = 100, search, role } = {}) {
     const offset = (page - 1) * limit;
     let where = 'WHERE 1=1';
     const params = [];
@@ -62,7 +66,7 @@ const User = {
     const data = db.prepare(`
       SELECT id, username, nama_lengkap, role, no_hp, koridor_default, is_active, created_at, updated_at
       FROM users ${where}
-      ORDER BY created_at DESC
+      ORDER BY CASE role WHEN 'super_admin' THEN 1 WHEN 'admin' THEN 2 ELSE 3 END, created_at DESC
       LIMIT ? OFFSET ?
     `).all(...params, limit, offset);
 
@@ -71,8 +75,6 @@ const User = {
 
   /**
    * Create a new user
-   * @param {object} data
-   * @returns {object} created user (without password)
    */
   create({ username, password_hash, nama_lengkap, role, no_hp, koridor_default }) {
     const result = db.prepare(`
@@ -84,30 +86,30 @@ const User = {
   },
 
   /**
-   * Update user fields
-   * @param {number} id
-   * @param {object} data
-   * @returns {object|undefined} updated user
+   * Update user fields (allows clearing no_hp or koridor_default if empty string passed)
    */
   update(id, { nama_lengkap, role, no_hp, koridor_default }) {
     db.prepare(`
       UPDATE users
       SET nama_lengkap = COALESCE(?, nama_lengkap),
           role = COALESCE(?, role),
-          no_hp = COALESCE(?, no_hp),
-          koridor_default = COALESCE(?, koridor_default),
+          no_hp = ?,
+          koridor_default = ?,
           updated_at = CURRENT_TIMESTAMP
       WHERE id = ?
-    `).run(nama_lengkap || null, role || null, no_hp || null, koridor_default || null, id);
+    `).run(
+      nama_lengkap || null,
+      role || null,
+      no_hp !== undefined ? (no_hp || null) : null,
+      koridor_default !== undefined ? (koridor_default || null) : null,
+      id
+    );
 
     return this.findById(id);
   },
 
   /**
    * Update a user's password hash
-   * @param {number} id
-   * @param {string} passwordHash
-   * @returns {boolean}
    */
   updatePassword(id, passwordHash) {
     const result = db.prepare(`
@@ -117,9 +119,7 @@ const User = {
   },
 
   /**
-   * Toggle user active status (soft delete / reactivate)
-   * @param {number} id
-   * @returns {object|undefined}
+   * Toggle user active status
    */
   toggleActive(id) {
     db.prepare(`
@@ -130,15 +130,36 @@ const User = {
   },
 
   /**
-   * Soft-delete a user (deactivate)
-   * @param {number} id
-   * @returns {boolean}
+   * Hard-delete a user safely inside a transaction:
+   * - Preserves petugas_nama & petugas_username snapshot on existing laporan
+   * - Preserves actor_username on existing audit logs
+   * - Sets FK references to NULL then deletes the user record
    */
   delete(id) {
-    const result = db.prepare(`
-      UPDATE users SET is_active = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?
-    `).run(id);
-    return result.changes > 0;
+    const existing = this.findById(id);
+    if (!existing) return false;
+
+    const deleteTx = db.transaction((userObj) => {
+      db.prepare(`
+        UPDATE laporan
+        SET petugas_nama = COALESCE(petugas_nama, ?),
+            petugas_username = COALESCE(petugas_username, ?),
+            user_id = NULL
+        WHERE user_id = ?
+      `).run(userObj.nama_lengkap, userObj.username, userObj.id);
+
+      db.prepare(`
+        UPDATE audit_log
+        SET actor_username = COALESCE(actor_username, ?),
+            user_id = NULL
+        WHERE user_id = ?
+      `).run(userObj.username, userObj.id);
+
+      const res = db.prepare('DELETE FROM users WHERE id = ?').run(userObj.id);
+      return res.changes > 0;
+    });
+
+    return deleteTx(existing);
   },
 };
 

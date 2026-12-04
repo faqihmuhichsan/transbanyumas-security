@@ -1,47 +1,93 @@
 /**
  * GPS & Geolocation Module
+ * Uses window.gpsData consistently across all modules + dual-accuracy fallback + Google Maps share helpers
  * Trans Banyumas Security Patrol
  */
 
-let gpsData = null;
+window.gpsData = null;
 let gpsMencoba = false;
+
+function getGPSData() {
+  return window.gpsData;
+}
+
+function setGPSData(data) {
+  window.gpsData = data;
+  updateGPSBox();
+}
+
+function getMapsUrl(lat, lng) {
+  return `https://www.google.com/maps?q=${lat},${lng}`;
+}
 
 function updateGPSBox() {
   const box = document.getElementById('gpsBox');
   const status = document.getElementById('gpsStatus');
   const detail = document.getElementById('gpsDetail');
+  const liveActions = document.getElementById('gpsLiveActions');
   if (!box || !status || !detail) return;
 
-  if (!gpsData) {
-    status.textContent = '⚪ Belum dicek. Pencet tombol di bawah.';
+  const data = window.gpsData;
+
+  if (!data) {
+    status.textContent = '⚪ Belum dicek. Tekan tombol biru di bawah.';
+    status.className = 'font-extrabold text-slate-900';
     detail.textContent = 'GPS: - • Akurasi: - • Waktu: -';
-    box.className = 'bg-slate-50 border rounded-2xl p-3 mt-2 text-xs';
+    box.className = 'bg-slate-50 border border-slate-300 rounded-xl p-3.5 mt-2.5 text-xs';
+    if (liveActions) {
+      liveActions.innerHTML = '';
+      liveActions.classList.add('hidden');
+    }
     return;
   }
 
-  if (gpsData.dilewati) {
-    status.textContent = '⏭️ GPS DILEWATI - Tetap bisa kirim';
+  if (data.dilewati) {
+    status.textContent = '⏭️ GPS DILEWATI - Tetap bisa kirim laporan';
+    status.className = 'font-extrabold text-amber-900';
     detail.textContent = 'GPS dilewati manual oleh petugas.';
-    box.className = 'bg-yellow-50 border border-yellow-200 rounded-2xl p-3 mt-2 text-xs';
+    box.className = 'bg-amber-50 border border-amber-300 rounded-xl p-3.5 mt-2.5 text-xs';
+    if (liveActions) {
+      liveActions.innerHTML = '';
+      liveActions.classList.add('hidden');
+    }
     return;
   }
 
-  status.textContent = `✅ BUKTI LOKASI TERSIMPAN - ${gpsData.lat.toFixed(6)}, ${gpsData.lng.toFixed(6)}`;
-  box.className = 'bg-green-50 border border-green-200 rounded-2xl p-3 mt-2 text-xs';
-  detail.textContent = `GPS: ${gpsData.lat.toFixed(6)}, ${gpsData.lng.toFixed(6)} • Akurasi: ±${Math.round(gpsData.akurasi)}m • Waktu: ${gpsData.waktu}`;
+  const latStr = Number(data.lat).toFixed(6);
+  const lngStr = Number(data.lng).toFixed(6);
+  const mapsUrl = getMapsUrl(data.lat, data.lng);
+
+  status.textContent = `✅ BUKTI LOKASI TERSIMPAN (${latStr}, ${lngStr})`;
+  status.className = 'font-extrabold text-emerald-900';
+  box.className = 'bg-emerald-50 border border-emerald-300 rounded-xl p-3.5 mt-2.5 text-xs';
+  detail.textContent = `Akurasi: ±${Math.round(data.akurasi)} meter • Diambil pukul ${data.waktu}`;
+
+  if (liveActions) {
+    liveActions.classList.remove('hidden');
+    liveActions.innerHTML = `
+      <a href="${mapsUrl}" target="_blank" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg font-bold inline-flex items-center gap-1">🗺️ Cek di Maps</a>
+      <button type="button" onclick="copyCurrentGPSLink()" class="bg-white border border-emerald-300 hover:bg-emerald-100 text-emerald-900 px-3 py-1.5 rounded-lg font-bold">📋 Copy Link GPS</button>
+    `;
+  }
+}
+
+function copyCurrentGPSLink() {
+  const data = window.gpsData;
+  if (!data || data.dilewati || !data.lat) {
+    showToast('Belum ada koordinat GPS tersimpan.', 'warn');
+    return;
+  }
+  const url = getMapsUrl(data.lat, data.lng);
+  navigator.clipboard.writeText(url).then(() => {
+    showToast('Link Google Maps berhasil dicopy! 📍', 'ok');
+  }).catch(() => {
+    showToast('Gagal copy link Maps.', 'err');
+  });
 }
 
 function cekGPS() {
-  const inTitik = document.getElementById('inTitik');
-  const titik = inTitik ? inTitik.value.trim() : '';
-  if (!titik) {
-    showToast('Ketik Titik Pengecekan dulu! Contoh: Pos Jaga', 'warn');
-    if (inTitik) inTitik.focus();
-    return;
-  }
-
   if (!navigator.geolocation) {
-    showToast('HP ini tidak mendukung fitur GPS', 'err');
+    showToast('Perangkat ini tidak mendukung fitur GPS browser.', 'err');
     return;
   }
 
@@ -51,16 +97,23 @@ function cekGPS() {
   const btn = document.getElementById('btnGPS');
   const status = document.getElementById('gpsStatus');
   if (btn) {
-    btn.textContent = '⏳ Mengambil lokasi... (maks 8 detik)';
+    btn.textContent = '⏳ Mengambil koordinat GPS...';
     btn.disabled = true;
   }
-  if (status) status.textContent = '⏳ Mengambil lokasi...';
+  if (status) status.textContent = '⏳ Sedang mengunci titik lokasi GPS...';
 
-  navigator.geolocation.getCurrentPosition(suksesGPS, gagalGPS, {
-    enableHighAccuracy: true,
-    timeout: 8000,
-    maximumAge: 60000,
-  });
+  navigator.geolocation.getCurrentPosition(
+    suksesGPS,
+    () => {
+      // Fallback to low-accuracy (Wi-Fi/Cell triangulation — helpful indoors & on laptops)
+      navigator.geolocation.getCurrentPosition(
+        suksesGPS,
+        gagalGPS,
+        { enableHighAccuracy: false, timeout: 7000, maximumAge: 120000 }
+      );
+    },
+    { enableHighAccuracy: true, timeout: 7000, maximumAge: 60000 }
+  );
 }
 
 function suksesGPS(pos) {
@@ -69,21 +122,20 @@ function suksesGPS(pos) {
   const lng = pos.coords.longitude;
   const ak = pos.coords.accuracy;
 
-  gpsData = {
+  setGPSData({
     lat,
     lng,
     akurasi: ak,
     waktu: formatWaktu(new Date()),
     dilewati: false,
-  };
+  });
 
   const btn = document.getElementById('btnGPS');
   if (btn) {
-    btn.textContent = '📍 AMBIL BUKTI LOKASI (CEPET)';
+    btn.textContent = '📍 PERBARUI TITIK LOKASI GPS';
     btn.disabled = false;
   }
-  updateGPSBox();
-  showToast(`Bukti lokasi tersimpan ✅<br>${lat.toFixed(6)}, ${lng.toFixed(6)}`, 'ok');
+  showToast(`Titik GPS terkunci ✅ (${lat.toFixed(5)}, ${lng.toFixed(5)})`, 'ok');
 }
 
 function gagalGPS(err) {
@@ -93,38 +145,40 @@ function gagalGPS(err) {
   const detail = document.getElementById('gpsDetail');
 
   if (btn) {
-    btn.textContent = '📍 AMBIL BUKTI LOKASI (CEPET)';
+    btn.textContent = '📍 AMBIL TITIK LOKASI GPS SEKARANG';
     btn.disabled = false;
   }
-  if (status) status.textContent = '⚠️ GPS gagal / timeout. Bisa Coba Lagi / Lewati.';
-  if (detail) detail.textContent = 'Aktifkan Lokasi di HP & coba lagi di luar ruangan, atau klik Lewati GPS.';
+  if (status) status.textContent = '⚠️ GPS gagal / izin lokasi ditolak.';
+  if (detail) detail.textContent = 'Izinkan akses Lokasi pada browser Anda, atau klik "Lewati GPS".';
 
-  showToast('GPS gagal: ' + err.message + '. Aktifkan izin lokasi atau klik Lewati.', 'err', 4000);
+  showToast('GPS gagal: ' + err.message + '. Izinkan akses Lokasi di browser.', 'err', 4500);
 }
 
 async function lewatiGPS() {
   const ya = await showConfirm('Lewati GPS?', 'Laporan tetap bisa dikirim, tapi tercatat "GPS DILEWATI". Lanjut?', '⏭️');
   if (!ya) return;
 
-  gpsData = {
+  setGPSData({
     lat: 0,
     lng: 0,
     akurasi: 0,
     waktu: formatWaktu(new Date()),
     dilewati: true,
-  };
+  });
 
-  updateGPSBox();
   const errorBox = document.getElementById('errorBox');
   if (errorBox) errorBox.classList.add('hidden');
-  showToast('GPS dilewati, tetap bisa kirim laporan.', 'warn');
+  showToast('GPS dilewati.', 'warn');
 }
 
 function bukaMapsGPS(lat, lng) {
-  window.open(`https://www.google.com/maps/search/?api=1&query=${lat},${lng}`, '_blank');
+  window.open(getMapsUrl(lat, lng), '_blank');
 }
 
-window.gpsData = gpsData;
+window.getGPSData = getGPSData;
+window.setGPSData = setGPSData;
+window.getMapsUrl = getMapsUrl;
+window.copyCurrentGPSLink = copyCurrentGPSLink;
 window.cekGPS = cekGPS;
 window.lewatiGPS = lewatiGPS;
 window.updateGPSBox = updateGPSBox;

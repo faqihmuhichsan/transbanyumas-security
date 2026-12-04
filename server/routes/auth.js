@@ -69,6 +69,7 @@ router.post('/login', loginLimiter, loginRules, (req, res) => {
         username: user.username,
         nama_lengkap: user.nama_lengkap,
         role: user.role,
+        no_hp: user.no_hp,
         koridor_default: user.koridor_default,
       },
       token: accessToken,
@@ -143,10 +144,14 @@ router.get('/me', authenticate, (req, res) => {
  * PUT /api/auth/change-password
  * Change own password
  */
-router.put('/change-password', authenticate, changePasswordRules, (req, res) => {
+router.put('/change-password', authenticate, (req, _res, next) => {
+  if (req.body.oldPassword && !req.body.password_lama) req.body.password_lama = req.body.oldPassword;
+  if (req.body.newPassword && !req.body.password_baru) req.body.password_baru = req.body.newPassword;
+  next();
+}, changePasswordRules, (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
-    return res.status(400).json({ success: false, message: 'Validasi gagal.', errors: errors.array() });
+    return res.status(400).json({ success: false, message: errors.array()[0]?.msg || 'Validasi gagal.', errors: errors.array() });
   }
 
   const { password_lama, password_baru } = req.body;

@@ -18,6 +18,7 @@ const userRoutes = require('./routes/users');
 const laporanRoutes = require('./routes/laporan');
 const uploadRoutes = require('./routes/upload');
 const auditRoutes = require('./routes/audit');
+const settingsRoutes = require('./routes/settings');
 
 const app = express();
 
@@ -69,6 +70,7 @@ app.use('/api/users', userRoutes);
 app.use('/api/laporan', laporanRoutes);
 app.use('/api/upload', uploadRoutes);
 app.use('/api/audit-log', auditRoutes);
+app.use('/api/settings', settingsRoutes);
 
 // Fallback for SPA routing
 app.get('*', (req, res, next) => {

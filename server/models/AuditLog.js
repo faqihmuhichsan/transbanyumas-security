@@ -1,27 +1,19 @@
 /**
- * AuditLog model - read operations for audit_log table
+ * AuditLog model - read & write operations for audit_log table
  */
 const db = require('../config/database');
 
 const AuditLog = {
-  /**
-   * Write audit log entry (alias for utils/logger)
-   */
-  create({ userId, action, targetTable, targetId, detail, ipAddress }) {
+  create({ userId, actorUsername, action, targetTable, targetId, detail, ipAddress }) {
     const detailStr = detail && typeof detail === 'object' ? JSON.stringify(detail) : detail || null;
     const result = db.prepare(`
-      INSERT INTO audit_log (user_id, action, target_table, target_id, detail, ip_address)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `).run(userId, action, targetTable || null, targetId || null, detailStr, ipAddress || null);
+      INSERT INTO audit_log (user_id, actor_username, action, target_table, target_id, detail, ip_address)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(userId || null, actorUsername || null, action, targetTable || null, targetId || null, detailStr, ipAddress || null);
     return result.lastInsertRowid;
   },
 
-  /**
-   * List audit logs with filters and pagination
-   * @param {object} opts
-   * @returns {{ data: object[], total: number, page: number, limit: number, totalPages: number }}
-   */
-  findAll({ page = 1, limit = 50, user_id, action, tanggal_mulai, tanggal_selesai } = {}) {
+  findAll({ page = 1, limit = 50, user_id, username, action, tanggal_mulai, tanggal_selesai } = {}) {
     const offset = (page - 1) * limit;
     let where = 'WHERE 1=1';
     const params = [];
@@ -30,9 +22,13 @@ const AuditLog = {
       where += ' AND a.user_id = ?';
       params.push(user_id);
     }
+    if (username) {
+      where += " AND (u.username = ? OR a.actor_username = ? OR CAST(a.user_id AS TEXT) = ?)";
+      params.push(username, username, username);
+    }
     if (action) {
-      where += ' AND a.action = ?';
-      params.push(action);
+      where += ' AND LOWER(a.action) LIKE ?';
+      params.push(`%${action.toLowerCase()}%`);
     }
     if (tanggal_mulai) {
       where += ' AND DATE(a.created_at) >= ?';
@@ -43,14 +39,21 @@ const AuditLog = {
       params.push(tanggal_selesai);
     }
 
-    const total = db.prepare(`SELECT COUNT(*) as count FROM audit_log a ${where}`).get(...params).count;
-
-    const data = db.prepare(`
-      SELECT a.*, u.username, u.nama_lengkap
+    const total = db.prepare(`
+      SELECT COUNT(*) as count
       FROM audit_log a
       LEFT JOIN users u ON a.user_id = u.id
       ${where}
-      ORDER BY a.created_at DESC
+    `).get(...params).count;
+
+    const data = db.prepare(`
+      SELECT a.*,
+             COALESCE(u.username, a.actor_username, '-') as username,
+             u.nama_lengkap
+      FROM audit_log a
+      LEFT JOIN users u ON a.user_id = u.id
+      ${where}
+      ORDER BY a.created_at DESC, a.id DESC
       LIMIT ? OFFSET ?
     `).all(...params, limit, offset);
 

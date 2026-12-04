@@ -1,5 +1,6 @@
 /**
  * Main Application Logic (Security Dashboard SPA)
+ * Multi-device Responsive (HP / Tablet / Laptop), Shift Management, Checklist, Profile & Change Password
  * Trans Banyumas Security Patrol System
  */
 
@@ -13,21 +14,20 @@ const ITEMS_DEFAULT = {
 };
 
 const WARNA_KORIDOR = {
-  'Koridor I': 'bg-blue-600',
-  'Koridor II': 'bg-teal-500',
+  'Koridor I': 'bg-blue-700',
+  'Koridor II': 'bg-teal-600',
   'Koridor III A': 'bg-red-600',
-  'Koridor III B': 'bg-purple-600',
-  'Koridor IV': 'bg-yellow-400 text-slate-900',
-  'Kantor Pusat': 'bg-slate-900',
+  'Koridor III B': 'bg-purple-700',
+  'Koridor IV': 'bg-amber-500 text-slate-950',
+  'Kantor Pusat': 'bg-[#0F294A]',
 };
 
-let shift = 'Pagi';
+let shift = (new Date().getHours() >= 7 && new Date().getHours() < 19) ? 'Pagi' : 'Malam';
 let koridorAktif = 'Koridor I';
 let statusLaporan = 'aman';
 let kondisi = 'Baik';
 let prioritas = 'Sedang';
 let selectedItems = new Set();
-let filterShiftHome = 'semua';
 
 let SHIFT_JAM = {
   Pagi: { mulai: '07:00', selesai: '19:00' },
@@ -37,7 +37,7 @@ let SHIFT_JAM = {
 try {
   const s = JSON.parse(localStorage.getItem('tb_shiftJam') || 'null');
   if (s && s.Pagi && s.Malam) SHIFT_JAM = s;
-} catch (e) {}
+} catch {}
 
 function simpanShiftJam() {
   localStorage.setItem('tb_shiftJam', JSON.stringify(SHIFT_JAM));
@@ -54,27 +54,29 @@ function getDefaultCek() {
 }
 
 function updateShiftUI() {
-  const topShift = document.getElementById('topShift');
-  const topShiftJam = document.getElementById('topShiftJam');
-  const homeShiftInfo = document.getElementById('homeShiftInfo');
-  const infoShift = document.getElementById('infoShift');
-  const infoJamShift = document.getElementById('infoJamShift');
-  const editShiftNama = document.getElementById('editShiftNama');
-  const shiftMulai = document.getElementById('shiftMulai');
-  const shiftSelesai = document.getElementById('shiftSelesai');
+  const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  setTxt('topShift', shift);
+  setTxt('topShiftJam', jamShiftText(shift));
+  setTxt('homeShiftInfo', `Shift ${shift} • ${jamShiftText(shift)}`);
+  setTxt('sideShiftInfo', `Shift ${shift} • ${jamShiftText(shift)}`);
+  setTxt('infoShift', shift);
+  setTxt('infoJamShift', jamShiftText(shift));
+  setTxt('editShiftNama', shift.toUpperCase());
 
-  if (topShift) topShift.textContent = shift;
-  if (topShiftJam) topShiftJam.textContent = jamShiftText(shift);
-  if (homeShiftInfo) homeShiftInfo.textContent = `Shift ${shift} • ${jamShiftText(shift)}`;
-  if (infoShift) infoShift.textContent = shift;
-  if (infoJamShift) infoJamShift.textContent = jamShiftText(shift);
-  if (editShiftNama) editShiftNama.textContent = shift.toUpperCase();
-  if (shiftMulai) shiftMulai.value = SHIFT_JAM[shift].mulai;
-  if (shiftSelesai) shiftSelesai.value = SHIFT_JAM[shift].selesai;
+  const sm = document.getElementById('shiftMulai');
+  const ss = document.getElementById('shiftSelesai');
+  if (sm) sm.value = SHIFT_JAM[shift].mulai;
+  if (ss) ss.value = SHIFT_JAM[shift].selesai;
+
+  document.querySelectorAll('.shiftBtn').forEach(btn => {
+    const isMatch = (shift === 'Pagi' && btn.textContent.includes('PAGI')) || (shift === 'Malam' && btn.textContent.includes('MALAM'));
+    btn.classList.toggle('on', isMatch);
+  });
 }
 
 function pilihShift(s, btn) {
   shift = s;
+  window.shift = s;
   document.querySelectorAll('.shiftBtn').forEach(b => b.classList.remove('on'));
   if (btn) btn.classList.add('on');
   updateShiftUI();
@@ -89,27 +91,34 @@ function simpanShiftEdit() {
   showToast(`Jam Shift ${shift} disimpan: ${m} - ${sl}`, 'ok');
 }
 
-function resetShift() {
-  SHIFT_JAM.Pagi = { mulai: '07:00', selesai: '19:00' };
-  SHIFT_JAM.Malam = { mulai: '19:00', selesai: '07:00' };
-  simpanShiftJam();
-  updateShiftUI();
-  showToast('Jam direset ke default (07-19 / 19-07)', 'ok');
-}
-
 function showPage(p) {
   document.querySelectorAll('.page').forEach(el => el.classList.remove('active'));
   const target = document.getElementById('page-' + p);
   if (target) target.classList.add('active');
 
+  // Update active styling across Mobile Bottom Nav, Tablet Nav & Laptop Sidebar Nav
   document.querySelectorAll('.navBtn').forEach(b => {
     const on = b.dataset.nav === p;
-    b.classList.toggle('text-blue-600', on);
-    b.classList.toggle('bg-blue-50', on);
-    b.classList.toggle('text-slate-500', !on);
+    const inSidebar = !!b.closest('aside');
+    const inTablet = !!b.closest('header');
+
+    if (inSidebar) {
+      b.classList.toggle('bg-blue-600', on);
+      b.classList.toggle('text-white', on);
+      b.classList.toggle('text-slate-200', !on);
+    } else if (inTablet) {
+      b.classList.toggle('bg-white', on);
+      b.classList.toggle('text-blue-700', on);
+      b.classList.toggle('shadow-sm', on);
+      b.classList.toggle('text-slate-600', !on);
+    } else {
+      b.classList.toggle('text-blue-700', on);
+      b.classList.toggle('bg-blue-50', on);
+      b.classList.toggle('text-slate-600', !on);
+    }
   });
 
-  window.scrollTo(0, 0);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 
   if (p === 'home') renderHome();
   if (p === 'form') renderForm();
@@ -124,21 +133,23 @@ function bukaMenu(p) {
 
 function pilihKoridor(k) {
   koridorAktif = k;
-  const korText = document.getElementById('koridorLockText');
-  const infoKor = document.getElementById('infoKoridor');
-  const topKor = document.getElementById('topKoridor');
-  const box = document.getElementById('koridorLockBox');
+  window.koridorAktif = k;
+  const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  setTxt('koridorLockText', koridorAktif);
+  setTxt('infoKoridor', koridorAktif);
+  setTxt('topKoridor', koridorAktif);
+  setTxt('sideKoridor', koridorAktif);
 
-  if (korText) korText.textContent = koridorAktif;
-  if (infoKor) infoKor.textContent = koridorAktif;
-  if (topKor) topKor.textContent = koridorAktif;
+  const box = document.getElementById('koridorLockBox');
   if (box) {
-    box.className = `rounded-[20px] p-4 mt-1 text-white flex items-center gap-3 ${WARNA_KORIDOR[koridorAktif] || 'bg-blue-600'}`;
+    box.className = `rounded-2xl p-4 text-white flex items-center gap-3 shadow-md ${WARNA_KORIDOR[koridorAktif] || 'bg-blue-700'}`;
   }
 
   selectedItems = new Set(getDefaultCek());
   window.selectedItems = selectedItems;
-  window.gpsData = null;
+  if (window.setGPSData) window.setGPSData(null);
+  else window.gpsData = null;
+
   renderCekItems();
   showPage('form');
 }
@@ -149,13 +160,13 @@ function renderForm() {
   const infoKoridor = document.getElementById('infoKoridor');
   const infoWaktu = document.getElementById('infoWaktu');
 
-  if (infoPetugas) infoPetugas.textContent = user ? user.nama_lengkap : '-';
+  if (infoPetugas) infoPetugas.textContent = user ? (user.nama_lengkap || user.username) : '-';
   if (infoKoridor) infoKoridor.textContent = koridorAktif;
   if (infoWaktu) infoWaktu.textContent = `${tanggalIndo()} • ${formatWaktu()}`;
 
   updateShiftUI();
   renderCekItems();
-  window.updateGPSBox();
+  if (window.updateGPSBox) window.updateGPSBox();
 }
 
 function renderCekItems() {
@@ -168,7 +179,7 @@ function renderCekItems() {
   list.forEach(it => {
     const wrap = document.createElement('div');
     const isChecked = selectedItems.has(it);
-    wrap.className = `cekItem border-2 rounded-xl py-2.5 px-3 text-xs font-bold text-left cursor-pointer transition select-none ${isChecked ? 'on bg-blue-600 text-white border-blue-600' : 'bg-white border-slate-200 text-slate-700'}`;
+    wrap.className = `cekItem border-2 rounded-xl py-2.5 px-3 text-xs font-bold text-left cursor-pointer transition select-none ${isChecked ? 'on bg-blue-700 text-white border-blue-700' : 'bg-white border-slate-300 text-slate-800 hover:border-blue-400'}`;
     wrap.innerHTML = `<span>${isChecked ? '✅ ' : '⚪ '}${it}</span>`;
     wrap.onclick = () => {
       if (selectedItems.has(it)) selectedItems.delete(it);
@@ -198,8 +209,6 @@ function tambahItemManual() {
 function isiTitik(v) {
   const inTitik = document.getElementById('inTitik');
   if (inTitik) inTitik.value = v;
-  window.gpsData = null;
-  window.updateGPSBox();
 }
 
 function isiCatatan(v) {
@@ -213,10 +222,10 @@ function setStatus(s) {
   const btnAman = document.getElementById('btnAman');
   const btnTemuan = document.getElementById('btnTemuan');
   if (btnAman) {
-    btnAman.className = `py-3.5 rounded-2xl font-extrabold border-2 ${s === 'aman' ? 'bg-green-600 text-white border-green-600' : 'bg-white text-slate-500 border-slate-200'}`;
+    btnAman.className = `py-3 rounded-xl font-extrabold border-2 text-sm transition ${s === 'aman' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-700 border-slate-300'}`;
   }
   if (btnTemuan) {
-    btnTemuan.className = `py-3.5 rounded-2xl font-extrabold border-2 ${s === 'temuan' ? 'bg-red-600 text-white border-red-600' : 'bg-white text-slate-500 border-slate-200'}`;
+    btnTemuan.className = `py-3 rounded-xl font-extrabold border-2 text-sm transition ${s === 'temuan' ? 'bg-red-600 text-white border-red-600' : 'bg-white text-slate-700 border-slate-300'}`;
   }
 }
 
@@ -226,10 +235,10 @@ function setKondisi(k) {
   const kondBaik = document.getElementById('kondBaik');
   const kondRusak = document.getElementById('kondRusak');
   if (kondBaik) {
-    kondBaik.className = `py-2.5 rounded-xl text-xs font-bold border-2 ${k === 'Baik' ? 'bg-green-600 text-white border-green-600' : 'bg-white text-slate-500 border-slate-200'}`;
+    kondBaik.className = `py-2.5 rounded-xl text-xs font-extrabold border-2 ${k === 'Baik' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-700 border-slate-300'}`;
   }
   if (kondRusak) {
-    kondRusak.className = `py-2.5 rounded-xl text-xs font-bold border-2 ${k === 'Rusak' ? 'bg-red-600 text-white border-red-600' : 'bg-white text-slate-500 border-slate-200'}`;
+    kondRusak.className = `py-2.5 rounded-xl text-xs font-extrabold border-2 ${k === 'Rusak' ? 'bg-red-600 text-white border-red-600' : 'bg-white text-slate-700 border-slate-300'}`;
   }
 }
 
@@ -240,18 +249,14 @@ function setPrioritas(p, btn) {
   if (btn) btn.classList.add('on');
 }
 
-function setFilterShiftHome(s, btn) {
-  filterShiftHome = s;
-  document.querySelectorAll('.chipShift').forEach(b => b.classList.remove('on'));
-  if (btn) btn.classList.add('on');
-  renderHome();
-}
-
 async function renderHome() {
   const user = API.getUser();
   if (user) {
-    const namaEl = document.getElementById('namaPetugas');
-    if (namaEl) namaEl.textContent = user.nama_lengkap;
+    const nama = user.nama_lengkap || user.nama || user.username || 'Petugas';
+    const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    setTxt('namaPetugas', nama);
+    setTxt('sideNamaPetugas', nama);
+    setTxt('sideAvatar', nama.charAt(0).toUpperCase());
   }
 
   document.getElementById('tanggalHome').textContent = tanggalIndo();
@@ -259,33 +264,61 @@ async function renderHome() {
 
   try {
     const res = await API.laporan.getStatsToday();
-    const stats = res.data;
-
-    let total = stats.total_hari_ini || 0;
-    let aman = stats.aman || 0;
-    let temuan = stats.temuan || 0;
+    const stats = res.data || {};
+    const total = stats.total_hari_ini ?? stats.total ?? 0;
+    const aman = stats.aman ?? 0;
+    const temuan = stats.temuan ?? 0;
 
     document.getElementById('statHariIni').textContent = total;
     document.getElementById('statAman').textContent = aman;
     document.getElementById('statTemuan').textContent = temuan;
 
-    document.getElementById('progressText').textContent = `${total} laporan patroli hari ini`;
+    document.getElementById('progressText').textContent = `${total} laporan patroli masuk hari ini`;
     document.getElementById('progressSub').textContent = total
-      ? (temuan ? `⚠️ Ada ${temuan} temuan! Harap cek segera.` : '🎉 Semua area aman terkendali.')
-      : 'Belum ada pengecekan hari ini. Silakan mulai patroli.';
+      ? (temuan ? `⚠️ Ada ${temuan} temuan lapangan hari ini. Harap pantau segera.` : '🎉 Semua area terpantau aman terkendali.')
+      : 'Belum ada pengecekan hari ini. Pilih koridor di bawah untuk mulai patroli.';
   } catch (err) {
     console.error('Gagal memuat stats:', err);
   }
 }
 
-async function handleLogout() {
-  const ya = await showConfirm('Keluar?', 'Apakah kamu yakin ingin keluar dari akun ini?', '👋');
-  if (ya) {
-    Auth.logout();
+function bukaProfilModal() {
+  const user = API.getUser() || {};
+  document.getElementById('profilNama').textContent = user.nama_lengkap || '-';
+  document.getElementById('profilUsername').textContent = user.username || '-';
+  document.getElementById('profilRole').textContent = user.role || 'security';
+  document.getElementById('profilKoridor').textContent = user.koridor_default || '-';
+  document.getElementById('modalProfil').classList.remove('hidden');
+}
+
+async function simpanGantiPassword(e) {
+  e.preventDefault();
+  const lama = document.getElementById('pwLama').value;
+  const baru = document.getElementById('pwBaru').value;
+  const konf = document.getElementById('pwKonfirm').value;
+
+  if (baru !== konf) {
+    showToast('Konfirmasi password baru tidak cocok!', 'warn');
+    return;
+  }
+  try {
+    await API.auth.changePassword(lama, baru);
+    showToast('Password berhasil diperbarui! ✅', 'ok');
+    document.getElementById('pwLama').value = '';
+    document.getElementById('pwBaru').value = '';
+    document.getElementById('pwKonfirm').value = '';
+    tutupModal('modalProfil');
+  } catch (err) {
+    showToast(err.message || 'Gagal mengganti password.', 'err');
   }
 }
 
-// Global scope bindings
+async function handleLogout() {
+  const ya = await showConfirm('Keluar Sistem?', 'Apakah Anda yakin ingin keluar dari akun patroli ini?', '👋');
+  if (ya) Auth.logout();
+}
+
+// Global bindings
 window.ITEMS_DEFAULT = ITEMS_DEFAULT;
 window.WARNA_KORIDOR = WARNA_KORIDOR;
 window.shift = shift;
@@ -298,7 +331,6 @@ window.jamShiftText = jamShiftText;
 window.getDefaultCek = getDefaultCek;
 window.pilihShift = pilihShift;
 window.simpanShiftEdit = simpanShiftEdit;
-window.resetShift = resetShift;
 window.showPage = showPage;
 window.bukaMenu = bukaMenu;
 window.pilihKoridor = pilihKoridor;
@@ -309,11 +341,12 @@ window.isiCatatan = isiCatatan;
 window.setStatus = setStatus;
 window.setKondisi = setKondisi;
 window.setPrioritas = setPrioritas;
-window.setFilterShiftHome = setFilterShiftHome;
 window.renderHome = renderHome;
+window.bukaProfilModal = bukaProfilModal;
+window.simpanGantiPassword = simpanGantiPassword;
 window.handleLogout = handleLogout;
 
-// Initializer
+// Initialize on load (Stay on Home screen so guard sees stats, shift & responsive area cards cleanly!)
 document.addEventListener('DOMContentLoaded', () => {
   const user = Auth.checkAuth(['security', 'admin', 'super_admin']);
   if (!user) return;
@@ -326,9 +359,21 @@ document.addEventListener('DOMContentLoaded', () => {
   if (fRekap) fRekap.value = ym;
 
   if (user.koridor_default) {
-    koridorAktif = user.koridor_default;
+    koridorAktif = user.koridor_default.split(' (')[0];
+    window.koridorAktif = koridorAktif;
   }
 
-  pilihKoridor(koridorAktif);
+  const korText = document.getElementById('koridorLockText');
+  const infoKor = document.getElementById('infoKoridor');
+  const topKor = document.getElementById('topKoridor');
+  const sideKor = document.getElementById('sideKoridor');
+  if (korText) korText.textContent = koridorAktif;
+  if (infoKor) infoKor.textContent = koridorAktif;
+  if (topKor) topKor.textContent = koridorAktif;
+  if (sideKor) sideKor.textContent = koridorAktif;
+
+  selectedItems = new Set(getDefaultCek());
+  window.selectedItems = selectedItems;
+  renderCekItems();
   showPage('home');
 });

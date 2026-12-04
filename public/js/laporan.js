@@ -1,5 +1,5 @@
 /**
- * Laporan (Patrol Report) Form & Viewing Module
+ * Laporan (Patrol Report) Form, GPS Maps & Direct WhatsApp Photo Sharing Module
  * Trans Banyumas Security Patrol
  */
 
@@ -15,79 +15,112 @@ async function kirimLaporan() {
   const catatan = inCatatan ? inCatatan.value.trim() : '';
 
   const kurang = [];
-  const blobs = window.getFotoBlobs();
+  const blobs = window.getFotoBlobs ? window.getFotoBlobs() : [];
+  const localUrls = window.getFotoUrls ? window.getFotoUrls().slice() : [];
 
-  if (!blobs || !blobs.length) kurang.push('📷 FOTO belum ada (minimal 1)');
+  if (!blobs || !blobs.length) kurang.push('📷 FOTO BUKTI belum ada (minimal 1 foto)');
   if (!titik) kurang.push('📍 TITIK PENGECEKAN masih kosong');
-  if (!window.selectedItems || !window.selectedItems.size) kurang.push('🔍 ITEM CEK belum dipilih');
-  if (!catatan) kurang.push('📝 CATATAN masih kosong');
+  if (!window.selectedItems || !window.selectedItems.size) kurang.push('🔍 ITEM PENGECEKAN belum dipilih');
+  if (!catatan) kurang.push('📝 CATATAN PETUGAS masih kosong');
 
   const err = document.getElementById('errorBox');
   if (kurang.length) {
     if (err) {
       err.classList.remove('hidden');
-      err.innerHTML = '⚠️ BELUM BISA DIKIRIM, KURANG:<br>• ' + kurang.join('<br>• ');
+      err.innerHTML = '⚠️ BELUM BISA DISIMPAN, LENGKAPI:<br>• ' + kurang.join('<br>• ');
       err.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
     if (!titik && inTitik) inTitik.focus();
-    showToast('Lengkapi dulu data laporan!', 'warn');
+    showToast('Lengkapi data laporan terlebih dahulu!', 'warn');
     return;
   }
 
-  if (!window.gpsData) {
-    const ya = await showConfirm('Kirim tanpa GPS?', 'GPS belum dicek. Tetap kirim tanpa bukti lokasi?', '📍');
+  let currentGps = window.getGPSData ? window.getGPSData() : window.gpsData;
+  if (!currentGps) {
+    const ya = await showConfirm('Kirim tanpa GPS?', 'Titik lokasi GPS belum diambil. Tetap simpan tanpa koordinat GPS?', '📍');
     if (!ya) return;
-    window.gpsData = { lat: 0, lng: 0, akurasi: 0, waktu: formatWaktu(new Date()), dilewati: true };
+    currentGps = { lat: 0, lng: 0, akurasi: 0, waktu: formatWaktu(new Date()), dilewati: true };
+    if (window.setGPSData) window.setGPSData(currentGps);
+    else window.gpsData = currentGps;
   }
 
   if (err) err.classList.add('hidden');
 
   const btnKirim = document.getElementById('btnKirim');
-  showLoading(btnKirim, 'Mengupload foto & menyimpan...');
+  showLoading(btnKirim, 'Menyimpan foto & lokasi...');
 
   try {
-    // 1. Upload photos first
+    // Keep clean copies of local blobs/urls so WhatsApp Photo Share works immediately after save!
+    const savedBlobs = blobs.slice();
+
+    // 1. Upload photos to server (or DemoStore base64 handler)
     const formData = new FormData();
-    blobs.forEach((b, idx) => {
+    savedBlobs.forEach((b, idx) => {
       formData.append('photos', b, `patroli_${Date.now()}_${idx}.jpg`);
     });
 
     const uploadRes = await API.upload.photos(formData);
-    const uploadedPaths = uploadRes.data.map(f => f.file_path);
+    const uploadedPaths = (uploadRes?.data || []).map(f => f.file_path || f.url).filter(Boolean);
 
-    // 2. Submit report
+    // 2. Submit report with GPS
     const payload = {
       koridor: window.koridorAktif,
       shift: window.shift,
       jam_shift: window.jamShiftText(window.shift),
-      titik: titik,
+      titik,
       items_cek: Array.from(window.selectedItems),
       status: window.statusLaporan,
       kondisi: window.kondisi,
       prioritas: window.prioritas,
-      catatan: catatan,
-      gps_lat: window.gpsData.lat,
-      gps_lng: window.gpsData.lng,
-      gps_akurasi: window.gpsData.akurasi,
-      gps_dilewati: window.gpsData.dilewati ? 1 : 0,
+      catatan,
+      gps_lat: currentGps.dilewati ? null : currentGps.lat,
+      gps_lng: currentGps.dilewati ? null : currentGps.lng,
+      gps_akurasi: currentGps.dilewati ? null : Math.round(currentGps.akurasi || 0),
+      gps_dilewati: currentGps.dilewati ? 1 : 0,
       fotos: uploadedPaths,
     };
 
     const res = await API.laporan.create(payload);
+    const lap = res.data || payload;
+    if (!lap.fotos || !lap.fotos.length) {
+      lap.fotos = (uploadedPaths.length ? uploadedPaths : localUrls).map(p => ({ file_path: p }));
+    }
 
-    // 3. Show success dialog
-    const lap = res.data;
-    lap.fotos = uploadedPaths.map(p => ({ file_path: p }));
+    // Store ready-to-share photos on window.laporanTerakhir
     window.laporanTerakhir = lap;
+    window.lastSavedBlobs = savedBlobs;
+    window.lastSavedUrls = localUrls.length ? localUrls : lap.fotos.map(f => typeof f === 'string' ? f : f.file_path);
 
+    // 3. Populate Save Success Overlay with GPS Maps & Photo Preview
     document.getElementById('suksesKoridor').textContent = lap.koridor;
-    document.getElementById('suksesShift').textContent = `${lap.shift} (${lap.jam_shift})`;
+    document.getElementById('suksesShift').textContent = `${lap.shift} (${lap.jam_shift || ''})`;
     document.getElementById('suksesTitik').textContent = lap.titik;
-    document.getElementById('suksesFoto').textContent = `${uploadedPaths.length} foto`;
+    document.getElementById('suksesFoto').textContent = `${(lap.fotos || []).length} foto`;
     document.getElementById('suksesStatus').textContent = lap.status === 'aman' ? '✅ AMAN' : '⚠️ TEMUAN';
-    document.getElementById('suksesGPS').textContent = lap.gps_dilewati ? '⏭️ DILEWATI' : `✅ ${Number(lap.gps_lat).toFixed(6)}, ${Number(lap.gps_lng).toFixed(6)}`;
 
-    // Reset Form
+    const hasValidGps = !lap.gps_dilewati && lap.gps_lat && Number(lap.gps_lat) !== 0;
+    document.getElementById('suksesGPS').textContent = hasValidGps
+      ? `✅ ${Number(lap.gps_lat).toFixed(6)}, ${Number(lap.gps_lng).toFixed(6)} (±${Math.round(lap.gps_akurasi || 0)}m)`
+      : '⏭️ GPS DILEWATI';
+
+    const mapsWrap = document.getElementById('suksesGpsMapsWrap');
+    if (mapsWrap) {
+      if (hasValidGps) {
+        const mapsUrl = `https://www.google.com/maps?q=${lap.gps_lat},${lap.gps_lng}`;
+        mapsWrap.innerHTML = `<a href="${mapsUrl}" target="_blank" class="inline-flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg font-bold text-xs">🗺️ Buka Titik di Google Maps</a>`;
+      } else {
+        mapsWrap.innerHTML = '';
+      }
+    }
+
+    const previewWrap = document.getElementById('suksesFotoPreview');
+    if (previewWrap) {
+      previewWrap.innerHTML = (window.lastSavedUrls || []).map((src, i) => `
+        <img src="${API.resolveMediaUrl(src)}" onclick="bukaLightboxFoto(${i}, 'saved')" class="w-16 h-16 object-cover rounded-xl border border-slate-200 shadow-sm cursor-pointer shrink-0">
+      `).join('');
+    }
+
+    // 4. Reset form cleanly
     window.resetFotoList();
     if (inTitik) inTitik.value = '';
     if (inCatatan) inCatatan.value = '';
@@ -95,34 +128,43 @@ async function kirimLaporan() {
     window.renderCekItems();
     window.setStatus('aman');
     window.setKondisi('Baik');
-    window.gpsData = null;
-    window.updateGPSBox();
+    if (window.setGPSData) window.setGPSData(null);
+    else window.gpsData = null;
 
     document.getElementById('overlaySukses').classList.remove('hidden');
-    showToast('Laporan berhasil tersimpan di server! 🎉', 'ok');
+    showToast('Laporan, foto & GPS berhasil disimpan! 🎉', 'ok');
   } catch (e) {
-    showToast('Gagal mengirim laporan: ' + e.message, 'err', 5000);
+    showToast('Gagal menyimpan laporan: ' + e.message, 'err', 5000);
   } finally {
     hideLoading(btnKirim);
   }
 }
 
 function teksLaporan(l) {
+  const hasValidGps = !l.gps_dilewati && l.gps_lat && Number(l.gps_lat) !== 0;
   const gpsTxt = l.gps_dilewati
     ? '⏭️ GPS DILEWATI'
-    : (l.gps_lat ? `✅ ${Number(l.gps_lat).toFixed(6)}, ${Number(l.gps_lng).toFixed(6)} (Akurasi ±${Math.round(l.gps_akurasi || 0)}m)` : 'GPS tidak tercatat');
+    : (hasValidGps
+      ? `✅ ${Number(l.gps_lat).toFixed(6)}, ${Number(l.gps_lng).toFixed(6)} (Akurasi ±${Math.round(l.gps_akurasi || 0)}m)`
+      : 'GPS tidak tercatat');
 
-  const gpsLink = (l.gps_lat && l.gps_lat !== 0)
-    ? `https://www.google.com/maps/search/?api=1&query=${l.gps_lat},${l.gps_lng}`
-    : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(l.titik)}`;
+  const gpsLink = hasValidGps
+    ? `https://www.google.com/maps?q=${l.gps_lat},${l.gps_lng}`
+    : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(l.titik || '')}`;
 
-  const items = Array.isArray(l.items_cek) ? l.items_cek.join(', ') : (l.items_cek || '-');
+  let items = l.items_cek;
+  if (typeof items === 'string') {
+    try { items = JSON.parse(items); } catch { /* keep string */ }
+  }
+  const itemsTxt = Array.isArray(items) ? items.join(', ') : (items || '-');
   const user = API.getUser();
-  const nama = l.nama_lengkap || (user ? user.nama_lengkap : 'Petugas');
-  const waktu = l.waktu_patroli ? tanggalIndo(l.waktu_patroli) + ' • ' + formatWaktu(l.waktu_patroli) : '-';
+  const nama = l.nama_lengkap || l.petugas_nama || (user ? user.nama_lengkap : 'Petugas');
+  const waktu = (l.waktu_patroli || l.created_at)
+    ? tanggalIndo(l.waktu_patroli || l.created_at) + ' • ' + formatWaktu(l.waktu_patroli || l.created_at)
+    : '-';
 
-  return `🛡️ *SECURITY - TRANS BANYUMAS*
-*LAPORAN PATROLI & CEK*
+  return `🛡️ *SECURITY - PT TRANS BANYUMAS*
+*LAPORAN PATROLI & BUKTI LOKASI*
 ━━━━━━━━━━━━━━
 
 👤 *Petugas:* ${nama}
@@ -131,34 +173,128 @@ function teksLaporan(l) {
 🕐 *Shift:* ${l.shift} (${l.jam_shift || ''})
 🕒 *Waktu:* ${waktu}
 
-📍 *BUKTI LOKASI:*
+📍 *BUKTI LOKASI GPS:*
 ${gpsTxt}
-🗺️ *Maps:* ${gpsLink}
+🗺️ *Link Google Maps:*
+${gpsLink}
 
-🔍 *Item Cek:* ${items}
+🔍 *Item Cek:* ${itemsTxt}
 ✅ *Status:* ${l.status === 'aman' ? 'AMAN ✅' : 'TEMUAN ⚠️'}
 🔧 *Kondisi:* ${l.kondisi || 'Baik'}
 ⚡ *Prioritas:* ${l.prioritas || 'Sedang'}
-📝 *Catatan:* ${l.catatan}
-
-📷 *Foto:* ${(l.fotos || []).length} foto terlampir
+📝 *Catatan:* ${l.catatan || '-'}
+📷 *Foto Bukti:* ${(l.fotos || []).length} foto terlampir
 ━━━━━━━━━━━━━━
-_Aplikasi Patroli Security Trans Banyumas_`;
+_Dikirim dari Aplikasi Security Trans Banyumas_`;
 }
 
 function copyLaporan() {
   if (!window.laporanTerakhir) return;
   const txt = teksLaporan(window.laporanTerakhir);
   navigator.clipboard.writeText(txt).then(() => {
-    showToast('Teks laporan berhasil di-copy! 📋 Tinggal paste di WhatsApp.', 'ok');
+    showToast('Teks laporan & link Google Maps disalin ke clipboard! 📋', 'ok');
   }).catch(() => {
     showToast('Gagal copy teks.', 'err');
   });
 }
 
-function shareLaporanWA() {
-  if (!window.laporanTerakhir) return;
-  const txt = teksLaporan(window.laporanTerakhir);
+function shareGPSSajaWA() {
+  const l = window.laporanTerakhir;
+  if (!l) return;
+  const hasValidGps = !l.gps_dilewati && l.gps_lat && Number(l.gps_lat) !== 0;
+  if (!hasValidGps) {
+    showToast('Laporan ini tidak memiliki titik GPS.', 'warn');
+    return;
+  }
+  const user = API.getUser();
+  const nama = l.nama_lengkap || l.petugas_nama || (user ? user.nama_lengkap : 'Petugas');
+  const mapsUrl = `https://www.google.com/maps?q=${l.gps_lat},${l.gps_lng}`;
+  const msg = `📍 *CHECK-IN LOKASI SECURITY TRANS BANYUMAS*\n👤 Petugas: ${nama}\n🛡️ Area: ${l.koridor}\n📌 Titik: ${l.titik}\n🛰️ Koordinat: ${Number(l.gps_lat).toFixed(6)}, ${Number(l.gps_lng).toFixed(6)}\n🗺️ Buka Lokasi di Maps:\n${mapsUrl}`;
+  window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+}
+
+async function copyFotoTerakhir() {
+  const l = window.laporanTerakhir;
+  const urls = (window.lastSavedUrls && window.lastSavedUrls.length)
+    ? window.lastSavedUrls
+    : ((l && l.fotos) ? l.fotos.map(f => API.resolveMediaUrl(typeof f === 'string' ? f : f.file_path)) : []);
+
+  if (!urls.length) {
+    showToast('Tidak ada foto pada laporan ini.', 'warn');
+    return;
+  }
+
+  try {
+    await window.copyImageSrcToClipboard(urls[0]);
+    showToast('Foto bukti dicopy! Buka WhatsApp Web dan tekan Ctrl+V (Paste) 🖼️', 'ok', 4500);
+  } catch {
+    // Fallback download
+    const a = document.createElement('a');
+    a.href = urls[0];
+    a.download = `bukti-patroli-${Date.now()}.jpg`;
+    a.click();
+    showToast('Foto didownload otomatis agar bisa langsung dilampirkan ke WA 📥', 'info', 4000);
+  }
+}
+
+async function shareLaporanWA() {
+  const l = window.laporanTerakhir;
+  if (!l) return;
+
+  const txt = teksLaporan(l);
+  try { await navigator.clipboard.writeText(txt); } catch { /* ignore */ }
+
+  // Gather actual File objects for photo sharing
+  const files = [];
+  const blobs = window.lastSavedBlobs && window.lastSavedBlobs.length ? window.lastSavedBlobs : null;
+  if (blobs) {
+    blobs.forEach((b, i) => {
+      files.push(new File([b], `bukti-patroli-${i + 1}.jpg`, { type: b.type || 'image/jpeg' }));
+    });
+  } else if (l.fotos && l.fotos.length) {
+    for (let i = 0; i < l.fotos.length; i++) {
+      const rawSrc = typeof l.fotos[i] === 'string' ? l.fotos[i] : l.fotos[i].file_path;
+      const src = API.resolveMediaUrl ? API.resolveMediaUrl(rawSrc) : rawSrc;
+      try {
+        const res = await fetch(src);
+        const blob = await res.blob();
+        files.push(new File([blob], `bukti-patroli-${i + 1}.jpg`, { type: blob.type || 'image/jpeg' }));
+      } catch { /* ignore fetch failure */ }
+    }
+  }
+
+  // 1. Mobile / Modern Browsers: Share Photo Files + Text + GPS Maps directly via OS Share Sheet -> WhatsApp!
+  if (files.length > 0 && navigator.canShare && navigator.canShare({ files })) {
+    try {
+      showToast('Membuka menu Share dengan foto bukti + teks GPS...', 'info', 3000);
+      await navigator.share({
+        title: `Laporan Patroli - ${l.koridor}`,
+        text: txt,
+        files,
+      });
+      return;
+    } catch (err) {
+      if (err.name === 'AbortError') return;
+    }
+  }
+
+  // 2. Desktop / Laptop Fallback: Download all photo proofs + open WhatsApp Web with full text & GPS Maps link
+  if (files.length > 0) {
+    files.forEach((file) => {
+      const url = URL.createObjectURL(file);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = file.name;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+    showToast(`Teks & Link GPS dibuka di WA + ${files.length} foto bukti diunduh ke folder Download untuk dilampirkan! 📲`, 'info', 5000);
+  } else {
+    showToast('Membuka WhatsApp dengan laporan & link GPS...', 'ok');
+  }
+
   window.open(`https://wa.me/?text=${encodeURIComponent(txt)}`, '_blank');
 }
 
@@ -171,24 +307,18 @@ async function renderLaporan() {
   const box = document.getElementById('listLaporan');
   if (!box) return;
 
-  box.innerHTML = '<div class="text-center py-6 text-slate-400">Memuat laporan... ⏳</div>';
+  box.innerHTML = '<div class="col-span-full text-center py-8 text-slate-500 font-semibold">Memuat laporan... ⏳</div>';
 
   try {
     const filterBulan = document.getElementById('filterBulan');
-    const params = {
-      limit: 100,
-    };
+    const params = { limit: 100 };
     if (filterBulan && filterBulan.value) {
       const [th, bl] = filterBulan.value.split('-');
       params.tanggal_mulai = `${th}-${bl}-01`;
       params.tanggal_selesai = `${th}-${bl}-31`;
     }
-    if (filterLaporan !== 'semua') {
-      params.koridor = filterLaporan;
-    }
-    if (cariLaporan) {
-      params.search = cariLaporan;
-    }
+    if (filterLaporan !== 'semua') params.koridor = filterLaporan;
+    if (cariLaporan) params.search = cariLaporan;
 
     const res = await API.laporan.getAll(params);
     cacheLaporan = res.data || [];
@@ -202,46 +332,57 @@ async function renderLaporan() {
     document.getElementById('rekapTemuan').textContent = temuan;
 
     if (!cacheLaporan.length) {
-      box.innerHTML = '<div class="bg-white rounded-2xl border p-6 text-center text-slate-400 text-sm">Belum ada laporan pada periode ini.<br>Yuk mulai patroli! 🛡️</div>';
+      box.innerHTML = '<div class="col-span-full bg-white rounded-2xl border border-slate-200 p-8 text-center text-slate-500 text-sm font-medium">Belum ada laporan pada periode ini.<br>Yuk mulai patroli! 🛡️</div>';
       return;
     }
 
     box.innerHTML = cacheLaporan.map(cardLaporan).join('');
   } catch (err) {
-    box.innerHTML = `<div class="bg-red-50 text-red-600 rounded-2xl p-4 text-center text-sm font-bold">Gagal memuat laporan: ${err.message}</div>`;
+    box.innerHTML = `<div class="col-span-full bg-red-50 text-red-700 rounded-2xl p-4 text-center text-sm font-bold">Gagal memuat laporan: ${err.message}</div>`;
   }
 }
 
 function badgeGPS(x) {
-  if (x.gps_dilewati) return '<span class="text-[11px] bg-yellow-100 text-yellow-800 px-2 py-1 rounded-full font-bold">📍 GPS ⏭️ DILEWATI</span>';
-  if (!x.gps_lat || x.gps_lat === 0) return '<span class="text-[11px] bg-slate-100 px-2 py-1 rounded-full font-bold">📍 GPS: -</span>';
-  return `<span class="text-[11px] bg-green-100 text-green-700 px-2 py-1 rounded-full font-bold">📍 GPS ✅ ${Number(x.gps_lat).toFixed(4)}, ${Number(x.gps_lng).toFixed(4)}</span>`;
+  if (x.gps_dilewati) return '<span class="text-xs bg-amber-100 text-amber-900 px-2.5 py-1 rounded-full font-bold">⏭️ GPS Dilewati</span>';
+  if (!x.gps_lat || Number(x.gps_lat) === 0) return '<span class="text-xs bg-slate-100 text-slate-600 px-2.5 py-1 rounded-full font-bold">📍 Tanpa GPS</span>';
+  const mapsUrl = `https://www.google.com/maps?q=${x.gps_lat},${x.gps_lng}`;
+  return `<a href="${mapsUrl}" target="_blank" onclick="event.stopPropagation()" class="text-xs bg-emerald-100 hover:bg-emerald-200 text-emerald-900 px-2.5 py-1 rounded-full font-bold transition">🗺️ GPS ${Number(x.gps_lat).toFixed(4)}, ${Number(x.gps_lng).toFixed(4)}</a>`;
 }
 
 function cardLaporan(x) {
   const kor = x.koridor;
-  const warna = window.WARNA_KORIDOR[kor] || 'bg-blue-600';
-  const waktu = x.waktu_patroli ? tanggalIndo(x.waktu_patroli) + ' • ' + formatWaktu(x.waktu_patroli) : '-';
-  const fotoThumb = (x.fotos || []).map(f => {
-    const url = typeof f === 'string' ? f : f.file_path;
-    return `<img src="${url}" loading="lazy" class="w-[52px] h-[52px] object-cover rounded-lg border shrink-0">`;
+  const warna = window.WARNA_KORIDOR[kor] || 'bg-blue-700';
+  const tglRaw = x.waktu_patroli || x.created_at;
+  const waktu = tglRaw ? tanggalIndo(tglRaw) + ' • ' + formatWaktu(tglRaw) : '-';
+  const reporter = x.nama_lengkap || x.petugas_nama || x.username || 'Petugas';
+  const fotos = x.fotos || [];
+
+  const fotoThumb = fotos.slice(0, 4).map(f => {
+    const raw = typeof f === 'string' ? f : f.file_path;
+    const url = API.resolveMediaUrl ? API.resolveMediaUrl(raw) : raw;
+    return `<img src="${url}" loading="lazy" class="w-14 h-14 object-cover rounded-xl border border-slate-200 shrink-0">`;
   }).join('');
 
   return `
-    <div onclick="lihatDetail(${x.id})" class="bg-white rounded-[20px] border p-4 cursor-pointer active:scale-[.98] transition shadow-sm hover:shadow-md">
-      <div class="flex justify-between items-start">
-        <span class="text-white text-[11px] font-bold px-2.5 py-1 rounded-full ${warna}">${kor}</span>
-        <span class="text-[11px] font-bold ${x.status === 'aman' ? 'text-green-600 bg-green-50' : 'text-red-600 bg-red-50'} px-2.5 py-1 rounded-full">
-          ${x.status === 'aman' ? '✅ AMAN' : '⚠️ TEMUAN'}
-        </span>
+    <div onclick="lihatDetail(${x.id})" class="bg-white rounded-2xl border border-slate-200 p-4 cursor-pointer hover:shadow-md hover:border-blue-300 transition shadow-sm flex flex-col justify-between">
+      <div>
+        <div class="flex justify-between items-start gap-2">
+          <span class="text-white text-xs font-extrabold px-2.5 py-1 rounded-full ${warna}">${kor}</span>
+          <span class="text-xs font-extrabold ${x.status === 'aman' ? 'text-emerald-800 bg-emerald-100' : 'text-red-800 bg-red-100'} px-2.5 py-1 rounded-full">
+            ${x.status === 'aman' ? '✅ AMAN' : '⚠️ TEMUAN'}
+          </span>
+        </div>
+        <p class="font-extrabold text-sm md:text-base text-slate-900 mt-2.5">📍 ${x.titik}</p>
+        <p class="text-xs font-semibold text-slate-700 mt-1">👤 ${reporter} • Shift ${x.shift}</p>
+        <p class="text-xs text-slate-500 mt-0.5">🕒 ${waktu}</p>
+        <p class="text-xs md:text-sm text-slate-700 mt-2 line-clamp-2 font-medium bg-slate-50 rounded-xl p-2.5">${x.catatan || '-'}</p>
       </div>
-      <p class="font-extrabold text-sm mt-2">📍 ${x.titik}</p>
-      <p class="text-xs text-slate-500 mt-0.5">👤 ${x.nama_lengkap || 'Petugas'} • ${x.shift} (${x.jam_shift || ''}) • ${waktu}</p>
-      <p class="text-xs text-slate-600 mt-1 line-clamp-2">📝 ${x.catatan || '-'}</p>
-      <div class="flex flex-wrap gap-1.5 mt-2">${badgeGPS(x)}</div>
-      <div class="flex gap-1.5 mt-2 overflow-x-auto no-scrollbar items-center">
-        ${fotoThumb}
-        <span class="text-[11px] bg-slate-100 px-2.5 py-1.5 rounded-full font-bold text-slate-600 shrink-0">📷 ${(x.fotos || []).length} foto</span>
+      <div class="mt-3 pt-2.5 border-t border-slate-100 space-y-2">
+        <div class="flex flex-wrap gap-1.5">${badgeGPS(x)}</div>
+        <div class="flex gap-1.5 overflow-x-auto no-scrollbar items-center">
+          ${fotoThumb}
+          <span class="text-xs bg-blue-50 text-blue-800 border border-blue-200 px-2.5 py-1.5 rounded-xl font-bold shrink-0">📷 ${fotos.length} foto</span>
+        </div>
       </div>
     </div>
   `;
@@ -252,88 +393,82 @@ async function lihatDetail(id) {
     const res = await API.laporan.getById(id);
     const x = res.data;
     window.laporanTerakhir = x;
+    window.lastSavedBlobs = null;
+    window.lastSavedUrls = (x.fotos || []).map(f => typeof f === 'string' ? f : f.file_path);
 
     const kor = x.koridor;
-    const warna = window.WARNA_KORIDOR[kor] || 'bg-blue-600';
-    const waktu = x.waktu_patroli ? tanggalIndo(x.waktu_patroli) + ' • ' + formatWaktu(x.waktu_patroli) : '-';
+    const warna = window.WARNA_KORIDOR[kor] || 'bg-blue-700';
+    const tglRaw = x.waktu_patroli || x.created_at;
+    const waktu = tglRaw ? tanggalIndo(tglRaw) + ' • ' + formatWaktu(tglRaw) : '-';
+    const reporter = x.nama_lengkap || x.petugas_nama || x.username || 'Petugas';
 
+    const hasValidGps = !x.gps_dilewati && x.gps_lat && Number(x.gps_lat) !== 0;
     const gpsHtml = x.gps_dilewati
-      ? '<div class="bg-yellow-50 border border-yellow-200 rounded-xl p-3 mt-2 text-xs font-bold text-yellow-800">⏭️ GPS DILEWATI OLEH PETUGAS</div>'
-      : (x.gps_lat && x.gps_lat !== 0
-        ? `<div class="bg-green-50 border border-green-200 rounded-xl p-3 mt-2 text-xs">
-            <p class="font-extrabold text-green-800">✅ BUKTI LOKASI TERSIMPAN</p>
-            <p class="text-slate-600 mt-1">Koordinat: ${Number(x.gps_lat).toFixed(6)}, ${Number(x.gps_lng).toFixed(6)} (Akurasi ±${Math.round(x.gps_akurasi || 0)}m)</p>
-            <button onclick="bukaMapsGPS(${x.gps_lat}, ${x.gps_lng})" class="bg-blue-600 text-white px-3 py-1.5 rounded-lg font-bold text-xs mt-2 inline-block">🗺️ Lihat di Google Maps</button>
+      ? '<div class="bg-amber-50 border border-amber-300 rounded-xl p-3 mt-1.5 text-xs font-bold text-amber-900">⏭️ GPS DILEWATI OLEH PETUGAS</div>'
+      : (hasValidGps
+        ? `<div class="bg-emerald-50 border border-emerald-300 rounded-xl p-3 mt-1.5 text-xs">
+            <p class="font-extrabold text-emerald-900">✅ BUKTI LOKASI TERSIMPAN</p>
+            <p class="text-slate-700 font-semibold mt-1">Koordinat: ${Number(x.gps_lat).toFixed(6)}, ${Number(x.gps_lng).toFixed(6)} (Akurasi ±${Math.round(x.gps_akurasi || 0)}m)</p>
+            <div class="flex flex-wrap gap-2 mt-2">
+              <button onclick="bukaMapsGPS(${x.gps_lat}, ${x.gps_lng})" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg font-bold text-xs">🗺️ Buka di Google Maps</button>
+              <button onclick="shareGPSSajaWA()" class="bg-white border border-emerald-300 text-emerald-900 px-3 py-1.5 rounded-lg font-bold text-xs">📲 Share Pin GPS ke WA</button>
+            </div>
            </div>`
-        : '<p class="text-xs text-slate-400 mt-2">GPS tidak tercatat.</p>');
+        : '<p class="text-xs text-slate-500 mt-1">GPS tidak tercatat.</p>');
 
-    const items = Array.isArray(x.items_cek) ? x.items_cek : JSON.parse(x.items_cek || '[]');
-    const itemsHtml = items.map(i => `<span class="bg-blue-50 text-blue-700 px-2.5 py-1 rounded-full text-[11px] font-bold">${i}</span>`).join('');
+    let items = [];
+    try { items = Array.isArray(x.items_cek) ? x.items_cek : JSON.parse(x.items_cek || '[]'); } catch { items = []; }
+    const itemsHtml = items.map(i => `<span class="bg-blue-50 text-blue-800 border border-blue-200 px-2.5 py-1 rounded-full text-xs font-bold">✅ ${i}</span>`).join('');
 
     const fotosHtml = (x.fotos || []).map((f, idx) => {
-      const url = typeof f === 'string' ? f : f.file_path;
-      return `<img onclick="bukaLightboxFoto(${idx}, 'detail')" src="${url}" loading="lazy" class="w-full h-[120px] object-cover rounded-xl border cursor-pointer hover:opacity-90 shadow-sm">`;
+      const raw = typeof f === 'string' ? f : f.file_path;
+      const url = API.resolveMediaUrl ? API.resolveMediaUrl(raw) : raw;
+      return `<img onclick="bukaLightboxFoto(${idx}, 'detail')" src="${url}" loading="lazy" class="w-full h-32 object-cover rounded-xl border border-slate-200 cursor-pointer hover:opacity-90 shadow-sm">`;
     }).join('');
 
-    const user = API.getUser();
-    const canDelete = user && (user.role === 'super_admin' || user.role === 'admin');
-
     document.getElementById('isiDetail').innerHTML = `
-      <div class="flex justify-between items-start">
-        <span class="text-white text-xs font-bold px-3 py-1.5 rounded-full ${warna}">${kor}</span>
-        <span class="text-xs font-bold ${x.status === 'aman' ? 'text-green-600 bg-green-50' : 'text-red-600 bg-red-50'} px-3 py-1.5 rounded-full">
+      <div class="flex justify-between items-start gap-2">
+        <span class="text-white text-xs font-extrabold px-3 py-1.5 rounded-full ${warna}">${kor}</span>
+        <span class="text-xs font-extrabold ${x.status === 'aman' ? 'text-emerald-800 bg-emerald-100' : 'text-red-800 bg-red-100'} px-3 py-1.5 rounded-full">
           ${x.status === 'aman' ? '✅ AMAN' : '⚠️ TEMUAN'}
         </span>
       </div>
-      <h3 class="font-extrabold text-[16px] mt-3">📍 ${x.titik}</h3>
-      <p class="text-xs text-slate-500 mt-1">👤 ${x.nama_lengkap || 'Petugas'} • Shift ${x.shift} (${x.jam_shift || ''})<br>🕒 ${waktu}</p>
+      <h3 class="font-extrabold text-lg text-slate-900 mt-3">📍 ${x.titik}</h3>
+      <p class="text-xs font-semibold text-slate-700 mt-1">👤 ${reporter} • Shift ${x.shift} (${x.jam_shift || ''})<br>🕒 ${waktu}</p>
       
-      <p class="text-xs font-bold mt-3">📍 BUKTI LOKASI:</p>
+      <p class="text-xs font-extrabold text-slate-700 mt-4 uppercase">📍 BUKTI LOKASI GPS:</p>
       ${gpsHtml}
 
-      <div class="grid grid-cols-2 gap-2 mt-3">
-        <div class="bg-slate-50 rounded-xl p-2.5 text-center">
-          <p class="text-[10px] font-bold text-slate-500">KONDISI</p>
-          <p class="font-extrabold text-sm">${x.kondisi || 'Baik'}</p>
+      <div class="grid grid-cols-2 gap-2.5 mt-3">
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-center">
+          <p class="text-[11px] font-bold text-slate-500">KONDISI</p>
+          <p class="font-extrabold text-sm text-slate-900">${x.kondisi || 'Baik'}</p>
         </div>
-        <div class="bg-slate-50 rounded-xl p-2.5 text-center">
-          <p class="text-[10px] font-bold text-slate-500">PRIORITAS</p>
-          <p class="font-extrabold text-sm">${x.prioritas || 'Sedang'}</p>
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-center">
+          <p class="text-[11px] font-bold text-slate-500">PRIORITAS</p>
+          <p class="font-extrabold text-sm text-slate-900">${x.prioritas || 'Sedang'}</p>
         </div>
       </div>
 
-      <p class="text-xs font-bold mt-3">🔍 ITEM CEK:</p>
-      <div class="flex flex-wrap gap-1.5 mt-1">${itemsHtml || '<span class="text-xs text-slate-400">-</span>'}</div>
+      <p class="text-xs font-extrabold text-slate-700 mt-3 uppercase">🔍 ITEM CEK:</p>
+      <div class="flex flex-wrap gap-1.5 mt-1.5">${itemsHtml || '<span class="text-xs text-slate-400">-</span>'}</div>
 
-      <p class="text-xs font-bold mt-3">📝 CATATAN:</p>
-      <p class="text-sm bg-slate-50 rounded-xl p-3 mt-1 font-medium text-slate-700">${x.catatan || '-'}</p>
+      <p class="text-xs font-extrabold text-slate-700 mt-3 uppercase">📝 CATATAN:</p>
+      <p class="text-sm bg-slate-50 border border-slate-200 rounded-xl p-3 mt-1 font-medium text-slate-800">${x.catatan || '-'}</p>
 
-      <p class="text-xs font-bold mt-3">📷 FOTO BUKTI (${(x.fotos || []).length}) - Tap untuk memperbesar:</p>
-      <div class="grid grid-cols-2 gap-2 mt-1">${fotosHtml || '<p class="text-xs text-slate-400">Tidak ada foto.</p>'}</div>
+      <p class="text-xs font-extrabold text-slate-700 mt-3 uppercase">📷 FOTO BUKTI (${(x.fotos || []).length} foto) - Tap untuk zoom:</p>
+      <div class="grid grid-cols-2 gap-2 mt-1.5">${fotosHtml || '<p class="text-xs text-slate-400">Tidak ada foto.</p>'}</div>
 
-      <button onclick="shareLaporanWA()" class="w-full bg-[#25D366] text-slate-900 py-3.5 rounded-xl font-extrabold text-sm mt-4 shadow">📲 SHARE KE WHATSAPP</button>
-      <button onclick="copyLaporan()" class="w-full bg-white border py-3 rounded-xl font-bold text-sm mt-2">📋 Copy Teks Laporan</button>
-      ${canDelete ? `<button onclick="hapusLaporanDariDetail(${x.id})" class="w-full bg-red-50 text-red-600 py-3 rounded-xl font-bold text-sm mt-2 border border-red-200">🗑️ Hapus Laporan Ini</button>` : ''}
+      <button onclick="shareLaporanWA()" class="w-full bg-[#25D366] hover:bg-emerald-500 text-slate-950 py-3.5 rounded-xl font-extrabold text-sm mt-4 shadow">📲 SHARE FOTO + LAPORAN + GPS KE WA</button>
+      <div class="grid grid-cols-2 gap-2 mt-2">
+        <button onclick="copyFotoTerakhir()" class="bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-200 py-2.5 rounded-xl font-bold text-xs">🖼️ Copy Foto Bukti</button>
+        <button onclick="copyLaporan()" class="bg-white border border-slate-300 hover:bg-slate-50 text-slate-900 py-2.5 rounded-xl font-bold text-xs">📋 Copy Teks & GPS</button>
+      </div>
     `;
 
     document.getElementById('modalDetail').classList.remove('hidden');
   } catch (err) {
     showToast('Gagal memuat detail laporan: ' + err.message, 'err');
-  }
-}
-
-async function hapusLaporanDariDetail(id) {
-  const ya = await showConfirm('Hapus Laporan?', 'Laporan ini akan dihapus permanen dari server.', '🗑️');
-  if (!ya) return;
-
-  try {
-    await API.laporan.delete(id);
-    tutupModal('modalDetail');
-    showToast('Laporan berhasil dihapus.', 'ok');
-    renderLaporan();
-    renderRiwayat();
-  } catch (err) {
-    showToast('Gagal menghapus laporan: ' + err.message, 'err');
   }
 }
 
@@ -345,7 +480,7 @@ async function renderRiwayat() {
   const countEl = document.getElementById('riwayatCount');
   if (!box) return;
 
-  box.innerHTML = '<div class="text-center py-6 text-slate-400">Memuat riwayat... ⏳</div>';
+  box.innerHTML = '<div class="col-span-full text-center py-8 text-slate-500 font-semibold">Memuat riwayat... ⏳</div>';
 
   try {
     const res = await API.laporan.getAll({ user_id: user.id, search: filterRiwayat, limit: 100 });
@@ -355,7 +490,7 @@ async function renderRiwayat() {
 
     if (!list.length) {
       box.innerHTML = `
-        <div class="bg-white rounded-2xl border p-6 text-center text-slate-400 text-sm">
+        <div class="col-span-full bg-white rounded-2xl border border-slate-200 p-8 text-center text-slate-500 text-sm font-medium">
           Belum ada riwayat laporan untuk ${user.nama_lengkap}.<br>
           Silakan kirim laporan patroli pertamamu! 🛡️
         </div>
@@ -365,7 +500,7 @@ async function renderRiwayat() {
 
     box.innerHTML = list.map(cardLaporan).join('');
   } catch (err) {
-    box.innerHTML = `<div class="bg-red-50 text-red-600 rounded-2xl p-4 text-center text-sm font-bold">Gagal memuat riwayat: ${err.message}</div>`;
+    box.innerHTML = `<div class="col-span-full bg-red-50 text-red-700 rounded-2xl p-4 text-center text-sm font-bold">Gagal memuat riwayat: ${err.message}</div>`;
   }
 }
 
@@ -387,23 +522,42 @@ function filterRiwayatText(val) {
 }
 
 function exportCSV() {
-  const filterBulan = document.getElementById('filterBulan');
-  const params = {};
-  if (filterBulan && filterBulan.value) {
-    const [th, bl] = filterBulan.value.split('-');
-    params.tanggal_mulai = `${th}-${bl}-01`;
-    params.tanggal_selesai = `${th}-${bl}-31`;
+  if (!cacheLaporan.length) {
+    showToast('Tidak ada data untuk di-export.', 'warn');
+    return;
   }
-  if (filterLaporan !== 'semua') params.koridor = filterLaporan;
-
-  const url = API.laporan.getCSVUrl(params);
-  window.open(url, '_blank');
-  showToast('Download CSV dimulai... 📥', 'ok');
+  const BOM = '\uFEFF';
+  const headers = ['ID', 'Waktu', 'Petugas', 'Koridor', 'Shift', 'Titik', 'Status', 'Foto', 'Google Maps', 'Catatan'];
+  const rows = cacheLaporan.map(r => {
+    const mapsUrl = (r.gps_lat && !r.gps_dilewati) ? `https://www.google.com/maps?q=${r.gps_lat},${r.gps_lng}` : '-';
+    return [
+      r.id,
+      r.waktu_patroli || r.created_at || '-',
+      r.nama_lengkap || r.petugas_nama || '-',
+      r.koridor,
+      r.shift,
+      r.titik,
+      r.status,
+      (r.fotos || []).length + ' foto',
+      mapsUrl,
+      (r.catatan || '-').replace(/"/g, '""'),
+    ].map(c => `"${c}"`).join(',');
+  });
+  const blob = new Blob([BOM + headers.join(',') + '\n' + rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `patroli-transbanyumas-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('CSV berhasil didownload 📥', 'ok');
 }
 
 window.kirimLaporan = kirimLaporan;
 window.copyLaporan = copyLaporan;
 window.shareLaporanWA = shareLaporanWA;
+window.shareGPSSajaWA = shareGPSSajaWA;
+window.copyFotoTerakhir = copyFotoTerakhir;
 window.tutupSuksesKeHome = tutupSuksesKeHome;
 window.renderLaporan = renderLaporan;
 window.renderRiwayat = renderRiwayat;
@@ -412,4 +566,5 @@ window.setFilterLaporan = setFilterLaporan;
 window.filterLaporanText = filterLaporanText;
 window.filterRiwayatText = filterRiwayatText;
 window.exportCSV = exportCSV;
-window.hapusLaporanDariDetail = hapusLaporanDariDetail;
+window.getCacheLaporan = () => cacheLaporan;
+window.cardLaporan = cardLaporan;
