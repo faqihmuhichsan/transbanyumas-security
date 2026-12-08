@@ -1,6 +1,6 @@
 /**
- * Express Application Setup
- * Security Patrol System - Trans Banyumas
+ * Express Application Setup (Production Ready)
+ * Security Patrol System - PT. Banyumas Raya Transportasi ("Trans Banyumas")
  */
 const express = require('express');
 const path = require('path');
@@ -12,54 +12,88 @@ require('dotenv').config();
 const { generalLimiter } = require('./middleware/rateLimiter');
 const errorHandler = require('./middleware/errorHandler');
 
-// Route imports
 const authRoutes = require('./routes/auth');
 const userRoutes = require('./routes/users');
 const laporanRoutes = require('./routes/laporan');
+const cutiRoutes = require('./routes/cuti');
 const uploadRoutes = require('./routes/upload');
 const auditRoutes = require('./routes/audit');
 const settingsRoutes = require('./routes/settings');
 
 const app = express();
+const isProd = process.env.NODE_ENV === 'production';
+
+// Trust reverse proxy headers in production (Nginx / Cloudflare / Cloud Run)
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
 
 // Security HTTP headers
 app.use(
   helmet({
-    contentSecurityPolicy: false, // Disabled for CDN Tailwind & scripts
+    contentSecurityPolicy: false, // Allows Tailwind CDN & Google Fonts
     crossOriginEmbedderPolicy: false,
   })
 );
 
 // CORS config
+const corsOrigin = process.env.CORS_ORIGIN && process.env.CORS_ORIGIN !== '*'
+  ? process.env.CORS_ORIGIN.split(',').map(s => s.trim())
+  : '*';
+
 app.use(
   cors({
-    origin: '*',
+    origin: corsOrigin,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
   })
 );
 
-// Logging
+// Logging (combined Apache format in production)
 if (process.env.NODE_ENV !== 'test') {
-  app.use(morgan('dev'));
+  app.use(morgan(isProd ? 'combined' : 'dev'));
 }
 
-// Rate limiting for general API requests
+// Rate limiting
 app.use('/api', generalLimiter);
 
-// Body Parsers (allow up to 15MB for photo payloads / multipart)
+// Body Parsers
 app.use(express.json({ limit: '15mb' }));
 app.use(express.urlencoded({ extended: true, limit: '15mb' }));
 
-// Static files (Frontend and uploaded photos)
-app.use(express.static(path.join(__dirname, '..', 'public')));
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+// Static files with clean production caching for media assets.
+// Mounted at both root and /public so links like /public/admin.html keep working.
+app.use('/public', express.static(path.join(__dirname, '..', 'public'), {
+  setHeaders(res, filePath) {
+    if (filePath.endsWith('.html')) {
+      res.setHeader('Cache-Control', 'no-store');
+    } else if (filePath.endsWith('.js')) {
+      res.setHeader('Cache-Control', 'no-cache');
+    } else if (isProd) {
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+    }
+  },
+}));
+app.use(express.static(path.join(__dirname, '..', 'public'), {
+  setHeaders(res, filePath) {
+    if (filePath.endsWith('.html')) {
+      res.setHeader('Cache-Control', 'no-store');
+    } else if (filePath.endsWith('.js')) {
+      res.setHeader('Cache-Control', 'no-cache');
+    } else if (isProd) {
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+    }
+  },
+}));
+app.use('/uploads', express.static(path.join(__dirname, 'uploads'), {
+  maxAge: isProd ? '7d' : 0,
+}));
 
 // Health check endpoint
-app.get('/api/health', (req, res) => {
+app.get('/api/health', (_req, res) => {
   res.json({
     status: 'OK',
     app: 'Security Patrol Trans Banyumas',
+    mode: process.env.NODE_ENV || 'production',
     timestamp: new Date().toISOString(),
   });
 });
@@ -68,20 +102,19 @@ app.get('/api/health', (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/laporan', laporanRoutes);
+app.use('/api/cuti', cutiRoutes);
 app.use('/api/upload', uploadRoutes);
 app.use('/api/audit-log', auditRoutes);
 app.use('/api/settings', settingsRoutes);
 
 // Fallback for SPA routing
-app.get('*', (req, res, next) => {
+app.get('*', (req, res) => {
   if (req.path.startsWith('/api')) {
     return res.status(404).json({ success: false, message: 'Endpoint tidak ditemukan.' });
   }
-  // Serve public/index.html by default
   res.sendFile(path.join(__dirname, '..', 'public', 'index.html'));
 });
 
-// Centralized Error Handler
 app.use(errorHandler);
 
 module.exports = app;

@@ -2,9 +2,11 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <title>Login Security • Trans Banyumas</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5">
+  <title>Login Security • PT. Trans Banyumas</title>
   <link rel="icon" type="image/png" href="assets/img/logo-transbanyumas.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/login.css">
@@ -12,37 +14,44 @@
 <body class="bg-[#0F172A] text-slate-100 flex items-center justify-center min-h-screen p-4">
   <div id="toastWrap"></div>
 
-  <div class="login-card w-full max-w-[420px] bg-slate-900 border border-slate-800 rounded-[28px] p-6 sm:p-8 shadow-2xl relative overflow-hidden">
-    <!-- Top Decorative Line -->
-    <div class="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-blue-600 via-teal-400 to-amber-500"></div>
+  <div class="login-card w-full max-w-[430px] bg-slate-900 border border-slate-800 rounded-[28px] p-6 sm:p-8 shadow-2xl relative overflow-hidden">
+    <!-- Top Accent -->
+    <div class="absolute top-0 left-0 right-0 h-1.5 bg-blue-600"></div>
 
-    <!-- Logo & Header -->
-    <div class="text-center pt-3 pb-6">
+    <!-- Header & Logo -->
+    <div class="text-center pt-2 pb-5">
       <div class="w-24 h-24 mx-auto flex items-center justify-center mb-3 p-2 bg-white rounded-2xl shadow-xl shadow-blue-500/20">
         <img src="assets/img/logo-transbanyumas.png" alt="Logo Trans Banyumas" class="w-full h-full object-contain">
       </div>
-      <h1 class="text-xl sm:text-2xl font-black tracking-tight text-white">TRANS BANYUMAS</h1>
-      <p class="text-xs uppercase tracking-widest text-blue-400 font-bold mt-1">Sistem Patroli Security</p>
-      <div class="mt-3 inline-flex items-center gap-1.5 bg-slate-800/80 border border-slate-700/80 px-3 py-1 rounded-full text-[11px] text-slate-300">
-        <span class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span>
+      <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-white">TRANS BANYUMAS</h1>
+      <p class="text-[11px] uppercase tracking-widest text-blue-400 font-bold mt-1">Sistem Patroli & Absensi Security</p>
+      <div class="mt-3 inline-flex items-center gap-2 bg-slate-800/90 border border-slate-700 px-3 py-1 rounded-full text-[11px] text-slate-200 font-semibold">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" id="prodStatusDot"></span>
         <span id="loginDate"></span>
       </div>
     </div>
+
+    <!-- Maintenance Warning Banner (hidden unless enabled by Super Admin) -->
+    <div id="maintenanceAlert" class="hidden mb-4 p-3.5 rounded-xl bg-amber-950/80 border border-amber-600/60 text-amber-200 text-xs font-semibold leading-relaxed"></div>
 
     <!-- Login Form -->
     <form id="loginForm" onsubmit="handleLoginSubmit(event); return false;" class="space-y-4">
       <div id="loginAlert" class="hidden p-3.5 rounded-xl bg-red-950/80 border border-red-800 text-red-200 text-xs font-semibold"></div>
 
       <div>
-        <label for="username" class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Username Petugas</label>
+        <label for="username" class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">Username Akun</label>
         <div class="relative">
-          <span class="absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400 text-sm">👤</span>
-          <input 
-            type="text" 
-            id="username" 
-            name="username" 
-            required 
-            placeholder="Contoh: superadmin atau security1" 
+          <span class="absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400 pointer-events-none">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
+            </svg>
+          </span>
+          <input
+            type="text"
+            id="username"
+            name="username"
+            required
+            placeholder="Masukkan username petugas / admin"
             class="w-full bg-slate-800/90 border border-slate-700 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 text-white rounded-xl pl-10 pr-4 py-3 text-sm font-semibold outline-none transition"
             autocomplete="username"
           >
@@ -50,101 +59,147 @@
       </div>
 
       <div>
-        <label for="password" class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Password</label>
+        <label for="password" class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">Kata Sandi (Password)</label>
         <div class="relative">
-          <span class="absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400 text-sm">🔒</span>
-          <input 
-            type="password" 
-            id="password" 
-            name="password" 
-            required 
-            placeholder="Masukkan kata sandi" 
-            class="w-full bg-slate-800/90 border border-slate-700 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 text-white rounded-xl pl-10 pr-10 py-3 text-sm font-semibold outline-none transition"
+          <span class="absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400 pointer-events-none">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+            </svg>
+          </span>
+          <input
+            type="password"
+            id="password"
+            name="password"
+            required
+            placeholder="Masukkan kata sandi"
+            class="w-full bg-slate-800/90 border border-slate-700 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 text-white rounded-xl pl-10 pr-11 py-3 text-sm font-semibold outline-none transition"
             autocomplete="current-password"
           >
-          <button type="button" onclick="togglePassVisibility()" class="absolute inset-y-0 right-0 flex items-center pr-3.5 text-slate-400 hover:text-white text-xs font-bold">
-            <span id="passIcon">👁️</span>
+          <button
+            type="button"
+            data-pw-toggle="password"
+            onclick="togglePasswordField('password', this)"
+            aria-label="Lihat kata sandi"
+            aria-pressed="false"
+            title="Lihat / Sembunyikan kata sandi"
+            class="absolute inset-y-0 right-0 flex items-center justify-center w-10 text-slate-400 hover:text-white transition"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+              <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+            </svg>
           </button>
         </div>
       </div>
 
       <div class="flex items-center justify-between text-xs pt-1">
-        <label class="flex items-center gap-2 cursor-pointer text-slate-400">
+        <label class="flex items-center gap-2 cursor-pointer text-slate-300">
           <input type="checkbox" id="rememberMe" class="rounded bg-slate-800 border-slate-700 text-blue-600 focus:ring-0">
-          <span>Ingat saya di HP ini</span>
+          <span>Ingat perangkat ini</span>
         </label>
         <button type="button" onclick="showForgotPasswordInfo()" class="text-blue-400 hover:underline font-semibold">Lupa Password?</button>
       </div>
 
-      <button 
-        type="button" 
-        onclick="handleLoginSubmit(event)" 
-        id="btnLogin" 
+      <button
+        type="button"
+        onclick="handleLoginSubmit(event)"
+        id="btnLogin"
         class="w-full bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white py-3.5 rounded-xl font-extrabold text-sm shadow-lg shadow-blue-600/30 transition flex items-center justify-center gap-2 mt-2 cursor-pointer"
       >
         <span>MASUK KE SISTEM</span>
         <span>→</span>
       </button>
-
-      <!-- Quick Fill for Testing (3 Roles) -->
-      <div class="pt-3 text-center">
-        <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider mb-2">⚡ Klik Akun Cepat (Beda Hak Akses):</p>
-        <div class="grid grid-cols-3 gap-2">
-          <button type="button" onclick="isiAkunCepat('superadmin', 'Admin@TransBms2024')" class="bg-purple-950/70 hover:bg-purple-900/90 text-purple-200 border border-purple-700/70 py-2 px-1.5 rounded-xl text-xs font-bold transition flex flex-col items-center justify-center">
-            <span>👑 Super Admin</span>
-            <span class="text-[10px] text-purple-300/80 font-normal mt-0.5">superadmin</span>
-          </button>
-          <button type="button" onclick="isiAkunCepat('supervisor1', 'Spv@TransBms2024')" class="bg-teal-950/70 hover:bg-teal-900/90 text-teal-200 border border-teal-700/70 py-2 px-1.5 rounded-xl text-xs font-bold transition flex flex-col items-center justify-center">
-            <span>🛡️ Admin</span>
-            <span class="text-[10px] text-teal-300/80 font-normal mt-0.5">supervisor1</span>
-          </button>
-          <button type="button" onclick="isiAkunCepat('security1', 'Security@123')" class="bg-blue-950/70 hover:bg-blue-900/90 text-blue-200 border border-blue-700/70 py-2 px-1.5 rounded-xl text-xs font-bold transition flex flex-col items-center justify-center">
-            <span>👮 Security</span>
-            <span class="text-[10px] text-blue-300/80 font-normal mt-0.5">security1</span>
-          </button>
-        </div>
-      </div>
     </form>
 
-    <!-- Footer info -->
-    <div class="mt-6 pt-5 border-t border-slate-800/80 text-center">
-      <p class="text-[11px] text-slate-500 font-medium">
-        Dilindungi enkripsi JWT & Bcrypt 12 rounds.<br>
-        Akun dikelola oleh Super Admin PT Trans Banyumas.
+    <!-- Production Security & Privacy Policy Footer -->
+    <div class="mt-6 pt-5 border-t border-slate-800 text-center space-y-2">
+      <p class="text-[11px] text-slate-400 leading-relaxed" id="loginCompanyFooter">
+        PT. Banyumas Raya Transportasi ("Trans Banyumas")<br>
+        Pool Terpadu Jl. Sultan Agung No. 11 Karangklesem, Purwokerto
       </p>
+      <button type="button" onclick="openPrivacyPolicyModal()" class="inline-flex items-center gap-1.5 text-[11px] text-blue-400 hover:text-blue-300 hover:underline font-bold">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+        </svg>
+        Kebijakan Privasi &amp; Tata Kelola Data
+      </button>
     </div>
   </div>
 
-  <!-- Scripts -->
+  <!-- Privacy Policy Modal -->
+  <div id="modalPrivacy" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-lg max-h-[85vh] flex flex-col shadow-2xl">
+      <div class="p-5 border-b border-slate-800 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-extrabold text-white" id="privacyTitle">Kebijakan Privasi</h3>
+          <p class="text-[11px] text-slate-400 mt-0.5" id="privacyUpdated">PT. Banyumas Raya Transportasi</p>
+        </div>
+        <button onclick="document.getElementById('modalPrivacy').classList.add('hidden')" class="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white">✕</button>
+      </div>
+      <div class="p-5 overflow-y-auto text-xs text-slate-300 whitespace-pre-line leading-relaxed" id="privacyBody">
+        Memuat kebijakan privasi...
+      </div>
+      <div class="p-4 border-t border-slate-800 text-right">
+        <button onclick="document.getElementById('modalPrivacy').classList.add('hidden')" class="px-5 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold">Saya Mengerti</button>
+      </div>
+    </div>
+  </div>
+
   <script src="js/api.js"></script>
   <script src="js/auth.js"></script>
   <script src="js/ui.js"></script>
   <script>
-    // Redirect if already logged in
     Auth.redirectIfAuthenticated();
-
     document.getElementById('loginDate').textContent = tanggalIndo();
 
-    function togglePassVisibility() {
-      const p = document.getElementById('password');
-      const ic = document.getElementById('passIcon');
-      if (p.type === 'password') {
-        p.type = 'text';
-        ic.textContent = '🙈';
-      } else {
-        p.type = 'password';
-        ic.textContent = '👁️';
+    (function initRememberUsername() {
+      try {
+        const savedUser = localStorage.getItem('tb_remember_username');
+        if (savedUser) {
+          const uInput = document.getElementById('username');
+          const rCheck = document.getElementById('rememberMe');
+          if (uInput) uInput.value = savedUser;
+          if (rCheck) rCheck.checked = true;
+        }
+      } catch {}
+    })();
+
+    let cachedPolicy = null;
+
+    async function loadPublicPolicy() {
+      try {
+        const res = await API.settings.getPublicPolicy();
+        cachedPolicy = res?.data;
+        if (cachedPolicy) {
+          if (cachedPolicy.maintenance_mode) {
+            const mEl = document.getElementById('maintenanceAlert');
+            mEl.textContent = 'PEMELIHARAAN SISTEM: ' + (cachedPolicy.maintenance_message || 'Sedang dalam pemeliharaan. Hanya Super Admin yang dapat masuk.');
+            mEl.classList.remove('hidden');
+            document.getElementById('prodStatusDot').className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+          }
+          if (cachedPolicy.company_name && cachedPolicy.pool_address) {
+            document.getElementById('loginCompanyFooter').innerHTML = `${escapeHtml(cachedPolicy.company_name)}<br>${escapeHtml(cachedPolicy.pool_address)}`;
+          }
+        }
+      } catch {}
+    }
+    loadPublicPolicy();
+
+    async function openPrivacyPolicyModal() {
+      if (!cachedPolicy) {
+        await loadPublicPolicy();
       }
+      if (cachedPolicy) {
+        document.getElementById('privacyTitle').textContent = cachedPolicy.privacy_policy_title || 'Kebijakan Privasi';
+        document.getElementById('privacyUpdated').textContent = `Diperbarui: ${cachedPolicy.privacy_policy_updated || '2026'} • ${cachedPolicy.company_name || ''}`;
+        document.getElementById('privacyBody').textContent = cachedPolicy.privacy_policy_text || '';
+      }
+      document.getElementById('modalPrivacy').classList.remove('hidden');
     }
 
     function showForgotPasswordInfo() {
-      showToast('Untuk reset kata sandi, silakan hubungi Koordinator Security atau Super Admin.', 'info', 5000);
-    }
-
-    function isiAkunCepat(u, p) {
-      document.getElementById('username').value = u;
-      document.getElementById('password').value = p;
-      showToast('Akun ' + u + ' terisi! Silakan klik "MASUK KE SISTEM".', 'ok');
+      const phone = cachedPolicy?.pool_phone || '081353297288';
+      showToast(`Untuk reset kata sandi, silakan hubungi Kepala Operasional atau Super Admin PT Trans Banyumas (${phone}).`, 'info', 5500);
     }
 
     async function handleLoginSubmit(e) {
@@ -155,19 +210,22 @@
       const btn = document.getElementById('btnLogin');
 
       alertEl.classList.add('hidden');
-
       if (!u || !p) {
         showToast('Isi username dan password dengan benar!', 'warn');
         return false;
       }
 
       showLoading(btn, 'Memverifikasi...');
-
       try {
+        const remember = document.getElementById('rememberMe')?.checked;
+        try {
+          if (remember) localStorage.setItem('tb_remember_username', u);
+          else localStorage.removeItem('tb_remember_username');
+        } catch {}
         await Auth.login(u, p);
       } catch (err) {
         hideLoading(btn);
-        alertEl.textContent = '⚠️ ' + err.message;
+        alertEl.textContent = err.message;
         alertEl.classList.remove('hidden');
         showToast(err.message, 'err');
       }

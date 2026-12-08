@@ -8,8 +8,9 @@ const router = express.Router();
 const Laporan = require('../models/Laporan');
 const User = require('../models/User');
 const { auditLog } = require('../utils/logger');
+const { hasPermission } = require('../utils/permissions');
 const authenticate = require('../middleware/auth');
-const { requireRole } = require('../middleware/role');
+const { requirePermission } = require('../middleware/role');
 const { createLaporanRules } = require('../middleware/validator');
 
 router.use(authenticate);
@@ -35,8 +36,11 @@ router.get('/stats/monthly', (req, res) => {
 /**
  * GET /api/laporan/export/csv
  */
-router.get('/export/csv', requireRole('super_admin', 'admin'), (req, res) => {
+router.get('/export/csv', requirePermission('export_reports'), (req, res) => {
   const { koridor, shift, status, tanggal_mulai, tanggal_selesai, user_id } = req.query;
+  const effectiveUserId = hasPermission(req.user, 'view_all_reports')
+    ? (user_id ? parseInt(user_id, 10) : undefined)
+    : req.user.id;
 
   const result = Laporan.findAll({
     page: 1,
@@ -46,7 +50,7 @@ router.get('/export/csv', requireRole('super_admin', 'admin'), (req, res) => {
     status,
     tanggal_mulai,
     tanggal_selesai,
-    user_id: user_id ? parseInt(user_id, 10) : undefined,
+    user_id: effectiveUserId,
   });
 
   const headers = [
@@ -103,7 +107,7 @@ router.get('/', (req, res) => {
   let filteredUserId = user_id ? parseInt(user_id, 10) : (petugas ? parseInt(petugas, 10) : undefined);
   if (Number.isNaN(filteredUserId)) filteredUserId = undefined;
 
-  if (req.user.role === 'security') {
+  if (!hasPermission(req.user, 'view_all_reports')) {
     filteredUserId = req.user.id;
   }
 
@@ -132,7 +136,7 @@ router.get('/:id', (req, res) => {
     return res.status(404).json({ success: false, message: 'Laporan tidak ditemukan.' });
   }
 
-  if (req.user.role === 'security' && laporan.user_id !== req.user.id) {
+  if (!hasPermission(req.user, 'view_all_reports') && laporan.user_id !== req.user.id) {
     return res.status(403).json({ success: false, message: 'Akses ditolak.' });
   }
 
@@ -142,7 +146,7 @@ router.get('/:id', (req, res) => {
 /**
  * POST /api/laporan
  */
-router.post('/', createLaporanRules, (req, res) => {
+router.post('/', requirePermission('submit_patrol'), createLaporanRules, (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
     return res.status(400).json({ success: false, message: errors.array()[0]?.msg || 'Validasi gagal.', errors: errors.array() });
@@ -189,7 +193,7 @@ router.post('/', createLaporanRules, (req, res) => {
  * PUT /api/laporan/:id/tindak-lanjut
  * Supervisor / Super Admin verifies or updates follow-up on findings
  */
-router.put('/:id/tindak-lanjut', requireRole('super_admin', 'admin'), (req, res) => {
+router.put('/:id/tindak-lanjut', requirePermission('verify_reports'), (req, res) => {
   const id = parseInt(req.params.id, 10);
   const existing = Laporan.findById(id);
   if (!existing) {
@@ -228,7 +232,7 @@ router.put('/:id/tindak-lanjut', requireRole('super_admin', 'admin'), (req, res)
  * DELETE /api/laporan/:id
  * Delete laporan (super_admin ONLY by default)
  */
-router.delete('/:id', requireRole('super_admin'), (req, res) => {
+router.delete('/:id', requirePermission('delete_reports'), (req, res) => {
   const id = parseInt(req.params.id, 10);
   const laporan = Laporan.findById(id);
 

@@ -30,7 +30,7 @@ function updateGPSBox() {
   const data = window.gpsData;
 
   if (!data) {
-    status.textContent = '⚪ Belum dicek. Tekan tombol biru di bawah.';
+    status.textContent = 'Belum dicek. Tekan tombol di bawah untuk mengunci lokasi.';
     status.className = 'font-extrabold text-slate-900';
     detail.textContent = 'GPS: - • Akurasi: - • Waktu: -';
     box.className = 'bg-slate-50 border border-slate-300 rounded-xl p-3.5 mt-2.5 text-xs';
@@ -42,7 +42,7 @@ function updateGPSBox() {
   }
 
   if (data.dilewati) {
-    status.textContent = '⏭️ GPS DILEWATI - Tetap bisa kirim laporan';
+    status.textContent = 'GPS DILEWATI - Tetap bisa kirim laporan';
     status.className = 'font-extrabold text-amber-900';
     detail.textContent = 'GPS dilewati manual oleh petugas.';
     box.className = 'bg-amber-50 border border-amber-300 rounded-xl p-3.5 mt-2.5 text-xs';
@@ -57,7 +57,7 @@ function updateGPSBox() {
   const lngStr = Number(data.lng).toFixed(6);
   const mapsUrl = getMapsUrl(data.lat, data.lng);
 
-  status.textContent = `✅ BUKTI LOKASI TERSIMPAN (${latStr}, ${lngStr})`;
+  status.textContent = `BUKTI LOKASI TERSIMPAN (${latStr}, ${lngStr})`;
   status.className = 'font-extrabold text-emerald-900';
   box.className = 'bg-emerald-50 border border-emerald-300 rounded-xl p-3.5 mt-2.5 text-xs';
   detail.textContent = `Akurasi: ±${Math.round(data.akurasi)} meter • Diambil pukul ${data.waktu}`;
@@ -65,8 +65,8 @@ function updateGPSBox() {
   if (liveActions) {
     liveActions.classList.remove('hidden');
     liveActions.innerHTML = `
-      <a href="${mapsUrl}" target="_blank" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg font-bold inline-flex items-center gap-1">🗺️ Cek di Maps</a>
-      <button type="button" onclick="copyCurrentGPSLink()" class="bg-white border border-emerald-300 hover:bg-emerald-100 text-emerald-900 px-3 py-1.5 rounded-lg font-bold">📋 Copy Link GPS</button>
+      <a href="${mapsUrl}" target="_blank" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg font-bold inline-flex items-center gap-1">Cek di Maps</a>
+      <button type="button" onclick="copyCurrentGPSLink()" class="bg-white border border-emerald-300 hover:bg-emerald-100 text-emerald-900 px-3 py-1.5 rounded-lg font-bold">Copy Link GPS</button>
     `;
   }
 }
@@ -79,9 +79,9 @@ function copyCurrentGPSLink() {
   }
   const url = getMapsUrl(data.lat, data.lng);
   navigator.clipboard.writeText(url).then(() => {
-    showToast('Link Google Maps berhasil dicopy! 📍', 'ok');
+    showToast('Link Google Maps berhasil disalin', 'ok');
   }).catch(() => {
-    showToast('Gagal copy link Maps.', 'err');
+    showToast('Gagal menyalin link Maps.', 'err');
   });
 }
 
@@ -97,10 +97,10 @@ function cekGPS() {
   const btn = document.getElementById('btnGPS');
   const status = document.getElementById('gpsStatus');
   if (btn) {
-    btn.textContent = '⏳ Mengambil koordinat GPS...';
+    btn.textContent = 'Mengambil koordinat GPS...';
     btn.disabled = true;
   }
-  if (status) status.textContent = '⏳ Sedang mengunci titik lokasi GPS...';
+  if (status) status.textContent = 'Sedang mengunci titik lokasi GPS...';
 
   navigator.geolocation.getCurrentPosition(
     suksesGPS,
@@ -132,10 +132,10 @@ function suksesGPS(pos) {
 
   const btn = document.getElementById('btnGPS');
   if (btn) {
-    btn.textContent = '📍 PERBARUI TITIK LOKASI GPS';
+    btn.textContent = 'Perbarui Titik Lokasi GPS';
     btn.disabled = false;
   }
-  showToast(`Titik GPS terkunci ✅ (${lat.toFixed(5)}, ${lng.toFixed(5)})`, 'ok');
+  showToast(`Titik GPS terkunci (${lat.toFixed(5)}, ${lng.toFixed(5)})`, 'ok');
 }
 
 function gagalGPS(err) {
@@ -145,17 +145,17 @@ function gagalGPS(err) {
   const detail = document.getElementById('gpsDetail');
 
   if (btn) {
-    btn.textContent = '📍 AMBIL TITIK LOKASI GPS SEKARANG';
+    btn.textContent = 'Ambil Titik Lokasi GPS Sekarang';
     btn.disabled = false;
   }
-  if (status) status.textContent = '⚠️ GPS gagal / izin lokasi ditolak.';
+  if (status) status.textContent = 'GPS gagal / izin lokasi ditolak.';
   if (detail) detail.textContent = 'Izinkan akses Lokasi pada browser Anda, atau klik "Lewati GPS".';
 
   showToast('GPS gagal: ' + err.message + '. Izinkan akses Lokasi di browser.', 'err', 4500);
 }
 
 async function lewatiGPS() {
-  const ya = await showConfirm('Lewati GPS?', 'Laporan tetap bisa dikirim, tapi tercatat "GPS DILEWATI". Lanjut?', '⏭️');
+  const ya = await showConfirm('Lewati GPS?', 'Laporan tetap bisa dikirim, tapi tercatat "GPS DILEWATI". Lanjutkan?', 'warn');
   if (!ya) return;
 
   setGPSData({

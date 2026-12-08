@@ -3,12 +3,60 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5">
-  <title>Security Patrol • Trans Banyumas</title>
+  <title>Security Patrol • PT. Trans Banyumas</title>
   <link rel="icon" type="image/png" href="assets/img/logo-transbanyumas.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="css/style.css">
+  <style>
+    @media print {
+      aside, header, #bottomNav, #toastWrap, .no-print { display: none !important; }
+      .lg\:ml-64 { margin-left: 0 !important; }
+      body { background: #fff !important; }
+      .print-only { display: block !important; }
+    }
+    .print-only { display: none; }
+
+    /* ===== Dokumen Resmi Cetak: Rekap Bulanan ===== */
+    #rekapPrintArea { font-family: 'Times New Roman', Times, Georgia, serif; color: #000; }
+    .doc-kop { display: flex; align-items: center; gap: 14px; }
+    .doc-kop img { width: 62px; height: 62px; object-fit: contain; flex-shrink: 0; }
+    .doc-kop-text { flex: 1; text-align: center; }
+    .doc-pt { font-size: 15pt; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; margin: 0; line-height: 1.15; }
+    .doc-pt-sub { font-size: 10pt; font-weight: 700; font-style: italic; margin: 0; }
+    .doc-addr { font-size: 7.8pt; margin: 1px 0 0; }
+    .doc-rule { border-top: 3px double #000; margin: 6px 0 14px; }
+    .doc-title { text-align: center; margin-bottom: 10px; }
+    .doc-title h1 { font-size: 12pt; font-weight: 700; text-transform: uppercase; text-decoration: underline; margin: 0; letter-spacing: .3px; }
+    .doc-title p { font-size: 10pt; font-weight: 700; margin: 3px 0 0; }
+    .doc-meta { width: 100%; font-size: 8.6pt; margin-bottom: 12px; border-collapse: collapse; }
+    .doc-meta td { padding: 1px 0; vertical-align: top; }
+    .doc-meta td.lbl { width: 96px; }
+    .doc-meta td.sep { width: 8px; }
+    .doc-meta td.gap { width: 24px; }
+    .doc-section { font-size: 9.5pt; font-weight: 700; text-transform: uppercase; margin: 14px 0 5px; }
+    .doc-table { width: 100%; border-collapse: collapse; font-size: 8.3pt; table-layout: fixed; }
+    .doc-table th, .doc-table td { border: 1px solid #000; padding: 3px 4px; vertical-align: top; word-wrap: break-word; }
+    .doc-table th { background: #e5e7eb !important; font-size: 7.5pt; text-transform: uppercase; font-weight: 700; text-align: center; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .doc-table td.c { text-align: center; }
+    .doc-table tr { page-break-inside: avoid; }
+    .doc-table thead { display: table-header-group; }
+    .doc-empty { text-align: center; font-style: italic; padding: 7px; }
+    .doc-note { font-size: 7.6pt; margin-top: 4px; font-style: italic; }
+    .doc-sign-date { text-align: right; font-size: 9pt; margin: 18px 0 4px; }
+    .doc-sign { width: 100%; border-collapse: collapse; font-size: 8.8pt; text-align: center; page-break-inside: avoid; }
+    .doc-sign td { width: 33.33%; padding: 0 6px; vertical-align: top; }
+    .doc-sign .space { height: 56px; }
+    .doc-sign .name { font-weight: 700; text-decoration: underline; }
+    .doc-footer { margin-top: 12px; border-top: 1px solid #000; padding-top: 4px; font-size: 7.4pt; display: flex; justify-content: space-between; gap: 10px; }
+
+    @media print {
+      @page { size: A4 portrait; margin: 11mm 12mm 12mm; }
+      #rekapPrintArea { display: block !important; }
+      #page-rekap:not(.active) #rekapPrintArea { display: none !important; }
+    }
+  </style>
 </head>
 <body class="bg-slate-100 text-slate-900 min-h-screen">
   <div id="toastWrap"></div>
@@ -16,17 +64,17 @@
   <!-- Confirm Dialog -->
   <div id="confirmModal">
     <div class="confirmBox">
-      <div id="confirmIcon" class="text-[40px]">❓</div>
-      <h3 id="confirmTitle" class="font-extrabold text-base text-slate-900 mt-2">Yakin?</h3>
+      <div id="confirmIcon" class="mb-2"></div>
+      <h3 id="confirmTitle" class="font-extrabold text-base text-slate-900 mt-2">Konfirmasi</h3>
       <p id="confirmMsg" class="text-sm text-slate-600 mt-1"></p>
       <div class="grid grid-cols-2 gap-2.5 mt-5">
         <button onclick="tutupConfirm(false)" class="bg-slate-100 hover:bg-slate-200 text-slate-800 py-3 rounded-xl font-bold text-sm transition">Batal</button>
-        <button onclick="tutupConfirm(true)" class="bg-blue-700 hover:bg-blue-800 text-white py-3 rounded-xl font-extrabold text-sm transition">Ya, Lanjut</button>
+        <button onclick="tutupConfirm(true)" class="bg-blue-700 hover:bg-blue-800 text-white py-3 rounded-xl font-extrabold text-sm transition">Ya, Lanjutkan</button>
       </div>
     </div>
   </div>
 
-  <!-- DESKTOP LEFT SIDEBAR (Laptop / Wide Desktop >= 1024px) -->
+  <!-- DESKTOP LEFT SIDEBAR (Laptop >= 1024px) -->
   <aside class="hidden lg:flex fixed top-0 left-0 h-full w-64 bg-[#0F294A] text-white flex-col z-40 shadow-xl">
     <div class="p-4 border-b border-white/10 flex items-center gap-3">
       <div class="w-11 h-11 bg-white rounded-xl flex items-center justify-center p-1 shrink-0 shadow">
@@ -40,7 +88,7 @@
 
     <div class="px-3 pt-3">
       <div class="rounded-xl bg-white/10 border border-white/15 p-3">
-        <p class="text-[10px] font-bold uppercase tracking-wider text-blue-200">Status Patroli Aktif</p>
+        <p class="text-[10px] font-bold uppercase tracking-wider text-blue-200">Area &amp; Shift Aktif</p>
         <p class="text-xs font-extrabold text-white mt-0.5 truncate" id="sideKoridor">Koridor I</p>
         <p class="text-[11px] text-blue-100 mt-0.5" id="sideShiftInfo">Shift Pagi • 07:00 - 19:00</p>
       </div>
@@ -48,40 +96,52 @@
 
     <nav class="flex-1 py-4 px-3 space-y-1 overflow-y-auto">
       <button onclick="bukaMenu('home')" data-nav="home" class="navBtn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold transition bg-blue-600 text-white">
-        <span>🏠</span><span>Beranda & Area</span>
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+        <span>Beranda &amp; Area</span>
       </button>
       <button onclick="bukaMenu('form')" data-nav="form" class="navBtn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold transition text-slate-200 hover:bg-white/10">
-        <span>📝</span><span>Form Patroli</span>
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+        <span>Form Patroli</span>
+      </button>
+      <button onclick="bukaMenu('cuti')" data-nav="cuti" class="navBtn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold transition text-slate-200 hover:bg-white/10">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+        <span>Ambil Cuti &amp; Izin</span>
       </button>
       <button onclick="bukaMenu('laporan')" data-nav="laporan" class="navBtn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold transition text-slate-200 hover:bg-white/10">
-        <span>📋</span><span>Semua Laporan</span>
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+        <span>Semua Laporan</span>
       </button>
       <button onclick="bukaMenu('riwayat')" data-nav="riwayat" class="navBtn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold transition text-slate-200 hover:bg-white/10">
-        <span>🕐</span><span>Riwayat Saya</span>
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        <span>Riwayat Saya</span>
       </button>
       <button onclick="bukaMenu('rekap')" data-nav="rekap" class="navBtn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold transition text-slate-200 hover:bg-white/10">
-        <span>📊</span><span>Rekap Bulanan</span>
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+        <span>Rekap Bulanan</span>
       </button>
-      <button onclick="bukaProfilModal()" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold transition text-slate-200 hover:bg-white/10">
-        <span>👤</span><span>Profil & Sandi</span>
+      <button onclick="bukaMenu('profil')" data-nav="profil" class="navBtn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold transition text-slate-200 hover:bg-white/10">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+        <span>Profil &amp; KTA Saya</span>
       </button>
     </nav>
 
     <div class="p-4 border-t border-white/10">
       <div class="flex items-center gap-3">
         <div class="w-9 h-9 rounded-full bg-blue-600 flex items-center justify-center font-extrabold text-sm shrink-0" id="sideAvatar">S</div>
-        <div class="min-w-0 flex-1">
+        <div class="min-w-0 flex-1 cursor-pointer" onclick="bukaMenu('profil')">
           <p class="text-sm font-bold truncate" id="sideNamaPetugas">Petugas</p>
-          <p class="text-[11px] text-blue-200 truncate">Petugas Lapangan</p>
+          <p class="text-[11px] text-blue-200 truncate">Lihat Profil &amp; KTA →</p>
         </div>
-        <button onclick="handleLogout()" class="p-2 rounded-lg hover:bg-red-500/20 text-slate-200 hover:text-red-300 transition" title="Keluar">🚪</button>
+        <button onclick="handleLogout()" class="p-2 rounded-lg hover:bg-red-500/20 text-slate-200 hover:text-red-300 transition" title="Keluar">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
+        </button>
       </div>
     </div>
   </aside>
 
-  <!-- MAIN WRAPPER (Responsive Mobile -> Tablet -> Desktop) -->
+  <!-- MAIN WRAPPER -->
   <div class="lg:ml-64 min-h-screen flex flex-col pb-24 md:pb-8">
-    <!-- Topbar (Mobile & Tablet + Desktop Status Bar) -->
+    <!-- Topbar -->
     <header class="sticky top-0 z-30 bg-white border-b border-slate-200 shadow-sm">
       <div class="max-w-6xl mx-auto px-4 md:px-6 py-3 flex items-center justify-between gap-3">
         <div class="flex items-center gap-3 min-w-0">
@@ -98,47 +158,58 @@
 
         <!-- Tablet Horizontal Nav (768px - 1023px) -->
         <div class="hidden md:flex lg:hidden items-center gap-1 bg-slate-100 p-1 rounded-xl">
-          <button onclick="bukaMenu('home')" data-nav="home" class="navBtn px-3 py-1.5 rounded-lg text-xs font-bold transition bg-white text-blue-700 shadow-sm">🏠 Home</button>
-          <button onclick="bukaMenu('form')" data-nav="form" class="navBtn px-3 py-1.5 rounded-lg text-xs font-bold transition text-slate-600">📝 Patroli</button>
-          <button onclick="bukaMenu('laporan')" data-nav="laporan" class="navBtn px-3 py-1.5 rounded-lg text-xs font-bold transition text-slate-600">📋 Laporan</button>
-          <button onclick="bukaMenu('riwayat')" data-nav="riwayat" class="navBtn px-3 py-1.5 rounded-lg text-xs font-bold transition text-slate-600">🕐 Riwayat</button>
-          <button onclick="bukaMenu('rekap')" data-nav="rekap" class="navBtn px-3 py-1.5 rounded-lg text-xs font-bold transition text-slate-600">📊 Rekap</button>
+          <button onclick="bukaMenu('home')" data-nav="home" class="navBtn px-2.5 py-1.5 rounded-lg text-xs font-bold transition bg-white text-blue-700 shadow-sm">Home</button>
+          <button onclick="bukaMenu('form')" data-nav="form" class="navBtn px-2.5 py-1.5 rounded-lg text-xs font-bold transition text-slate-600">Patroli</button>
+          <button onclick="bukaMenu('cuti')" data-nav="cuti" class="navBtn px-2.5 py-1.5 rounded-lg text-xs font-bold transition text-slate-600">Cuti</button>
+          <button onclick="bukaMenu('laporan')" data-nav="laporan" class="navBtn px-2.5 py-1.5 rounded-lg text-xs font-bold transition text-slate-600">Laporan</button>
+          <button onclick="bukaMenu('riwayat')" data-nav="riwayat" class="navBtn px-2.5 py-1.5 rounded-lg text-xs font-bold transition text-slate-600">Riwayat</button>
+          <button onclick="bukaMenu('rekap')" data-nav="rekap" class="navBtn px-2.5 py-1.5 rounded-lg text-xs font-bold transition text-slate-600">Rekap</button>
+          <button onclick="bukaMenu('profil')" data-nav="profil" class="navBtn px-2.5 py-1.5 rounded-lg text-xs font-bold transition text-slate-600">Profil</button>
         </div>
 
         <div class="flex items-center gap-2 shrink-0">
-          <button onclick="bukaProfilModal()" class="bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 px-3 py-2 rounded-xl text-xs font-bold transition">👤 Akun</button>
+          <button onclick="bukaMenu('profil')" class="inline-flex items-center gap-1.5 bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 px-3 py-2 rounded-xl text-xs font-bold transition">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+            <span>Profil</span>
+          </button>
           <button onclick="handleLogout()" class="bg-slate-100 hover:bg-red-50 hover:text-red-700 text-slate-800 border border-slate-200 px-3 py-2 rounded-xl text-xs font-bold transition">Keluar</button>
         </div>
       </div>
-      <div class="h-1 bg-gradient-to-r from-[#0F294A] via-blue-600 to-amber-500"></div>
+      <div class="h-1 bg-[#0F294A]"></div>
     </header>
 
     <main class="max-w-6xl w-full mx-auto px-4 md:px-6 pt-5 flex-1">
       <!-- ==================== PAGE 1: HOME ==================== -->
       <div id="page-home" class="page active">
-        <!-- Hero & Date -->
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <p class="text-sm font-semibold text-slate-600">Halo, <span id="namaPetugas" class="font-extrabold text-slate-900">Petugas</span> 🛡️</p>
+            <p class="text-sm font-semibold text-slate-600">Selamat bertugas, <span id="namaPetugas" class="font-extrabold text-slate-900">Petugas</span></p>
             <h2 class="font-extrabold text-2xl md:text-3xl leading-tight text-slate-900 mt-0.5">Dashboard Patroli Security</h2>
             <p id="tanggalHome" class="text-xs md:text-sm font-medium text-slate-600 mt-1"></p>
           </div>
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="bukaMenu('riwayat')" class="md:hidden text-xs font-bold bg-blue-50 text-blue-800 border border-blue-200 px-3 py-2 rounded-xl">Riwayat Saya →</button>
             <span class="text-xs md:text-sm font-extrabold bg-white text-slate-900 border border-slate-300 px-3.5 py-2 rounded-xl shadow-sm" id="homeShiftInfo">Shift Pagi • 07:00 - 19:00</span>
           </div>
         </div>
 
-        <!-- Status & Quick Stats Grid (Responsive HP 1 col -> Laptop 12 col) -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 mt-5">
           <div class="lg:col-span-5 bg-gradient-to-br from-[#0F294A] to-blue-800 text-white rounded-2xl p-5 shadow-md flex flex-col justify-between">
             <div>
-              <span class="inline-block px-2.5 py-1 rounded-full bg-white/15 text-[11px] font-bold uppercase tracking-wider">📡 Status Server Hari Ini</span>
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/15 text-[11px] font-bold uppercase tracking-wider">
+                <span class="w-2 h-2 rounded-full bg-emerald-400"></span>Status Server Hari Ini
+              </span>
               <p id="progressText" class="font-extrabold text-lg md:text-xl mt-2">Memuat status patroli...</p>
               <p id="progressSub" class="text-xs md:text-sm text-blue-100 mt-1">Sistem terhubung ke server Trans Banyumas.</p>
             </div>
-            <button onclick="bukaMenu('rekap')" class="mt-4 w-full sm:w-auto bg-white text-[#0F294A] hover:bg-blue-50 py-2.5 px-4 rounded-xl font-extrabold text-xs md:text-sm transition shadow-sm text-center">
-              📊 Lihat Rekap Bulanan & Share WA →
-            </button>
+            <div class="grid grid-cols-2 gap-2 mt-4">
+              <button onclick="bukaMenu('cuti')" class="bg-amber-400 hover:bg-amber-300 text-slate-950 py-2.5 px-3 rounded-xl font-extrabold text-xs transition shadow-sm text-center">
+                Ajukan Cuti / Izin
+              </button>
+              <button onclick="bukaMenu('rekap')" class="bg-white text-[#0F294A] hover:bg-blue-50 py-2.5 px-3 rounded-xl font-extrabold text-xs transition shadow-sm text-center">
+                Rekap Bulanan →
+              </button>
+            </div>
           </div>
 
           <div class="lg:col-span-7 grid grid-cols-3 gap-3">
@@ -161,17 +232,16 @@
         <div class="bg-white rounded-2xl border border-slate-200 p-4 md:p-5 mt-5 shadow-sm">
           <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div class="flex-1">
-              <p class="text-xs font-extrabold text-slate-700 uppercase tracking-wider">🕐 Pilih Shift Kerja Saat Ini</p>
+              <p class="text-xs font-extrabold text-slate-700 uppercase tracking-wider">Pilih Shift Kerja Saat Ini</p>
               <div class="grid grid-cols-2 gap-2.5 mt-2.5">
                 <button onclick="pilihShift('Pagi', this)" class="shiftBtn on py-3 px-4 rounded-xl font-extrabold border-2 border-slate-300 text-sm bg-white text-slate-800 transition">
-                  ☀️ SHIFT PAGI<br><span class="text-xs font-semibold opacity-80">07:00 - 19:00</span>
+                  SHIFT PAGI<br><span id="btnShiftPagiJam" class="text-xs font-semibold opacity-80">07:00 - 19:00</span>
                 </button>
                 <button onclick="pilihShift('Malam', this)" class="shiftBtn py-3 px-4 rounded-xl font-extrabold border-2 border-slate-300 text-sm bg-white text-slate-800 transition">
-                  🌙 SHIFT MALAM<br><span class="text-xs font-semibold opacity-80">19:00 - 07:00</span>
+                  SHIFT MALAM<br><span id="btnShiftMalamJam" class="text-xs font-semibold opacity-80">19:00 - 07:00</span>
                 </button>
               </div>
             </div>
-
             <div class="md:w-80 bg-slate-50 border border-slate-200 rounded-xl p-3">
               <p class="text-[11px] font-extrabold text-slate-700 uppercase">Sesuaikan Jam Shift <span id="editShiftNama">PAGI</span></p>
               <div class="flex items-center gap-2 mt-2">
@@ -185,69 +255,65 @@
         </div>
 
         <!-- Corridor Selection Grid -->
-        <p class="text-xs md:text-sm font-extrabold text-slate-800 mt-6 uppercase tracking-wider">🛡️ Pilih Area Patroli Trans Banyumas</p>
+        <p class="text-xs md:text-sm font-extrabold text-slate-800 mt-6 uppercase tracking-wider">Pilih Area Patroli Trans Banyumas</p>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 mt-3">
-          <button onclick="pilihKoridor('Koridor I')" class="bg-white border border-slate-200 hover:border-blue-500 p-4 rounded-2xl text-left shadow-sm hover:shadow-md active:scale-[.99] transition">
-            <div class="flex items-start justify-between">
-              <span class="text-3xl">🚌</span>
+          <button onclick="pilihKoridor('Koridor I')" class="bg-white border border-slate-200 hover:border-blue-500 p-4 rounded-2xl text-left shadow-sm hover:shadow-md transition">
+            <div class="flex items-center justify-between">
+              <span class="w-9 h-9 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 flex items-center justify-center font-extrabold text-xs">K1</span>
               <span class="bg-blue-700 text-white text-xs font-extrabold px-3 py-1 rounded-full">Mulai Patroli →</span>
             </div>
-            <p class="font-extrabold text-base text-slate-900 mt-2">Koridor I</p>
+            <p class="font-extrabold text-base text-slate-900 mt-3">Koridor I</p>
             <p class="text-xs text-slate-600 font-medium mt-0.5">Pasar Pon – Terminal Ajibarang</p>
           </button>
-
-          <button onclick="pilihKoridor('Koridor II')" class="bg-white border border-slate-200 hover:border-teal-500 p-4 rounded-2xl text-left shadow-sm hover:shadow-md active:scale-[.99] transition">
-            <div class="flex items-start justify-between">
-              <span class="text-3xl">🚌</span>
+          <button onclick="pilihKoridor('Koridor II')" class="bg-white border border-slate-200 hover:border-teal-500 p-4 rounded-2xl text-left shadow-sm hover:shadow-md transition">
+            <div class="flex items-center justify-between">
+              <span class="w-9 h-9 rounded-xl bg-teal-50 text-teal-700 border border-teal-200 flex items-center justify-center font-extrabold text-xs">K2</span>
               <span class="bg-teal-600 text-white text-xs font-extrabold px-3 py-1 rounded-full">Mulai Patroli →</span>
             </div>
-            <p class="font-extrabold text-base text-slate-900 mt-2">Koridor II</p>
+            <p class="font-extrabold text-base text-slate-900 mt-3">Koridor II</p>
             <p class="text-xs text-slate-600 font-medium mt-0.5">Terminal Notog – Baturaden Bawah</p>
           </button>
-
-          <button onclick="pilihKoridor('Koridor III A')" class="bg-white border border-slate-200 hover:border-red-500 p-4 rounded-2xl text-left shadow-sm hover:shadow-md active:scale-[.99] transition">
-            <div class="flex items-start justify-between">
-              <span class="text-3xl">🚌</span>
+          <button onclick="pilihKoridor('Koridor III A')" class="bg-white border border-slate-200 hover:border-red-500 p-4 rounded-2xl text-left shadow-sm hover:shadow-md transition">
+            <div class="flex items-center justify-between">
+              <span class="w-9 h-9 rounded-xl bg-red-50 text-red-700 border border-red-200 flex items-center justify-center font-extrabold text-xs">3A</span>
               <span class="bg-red-600 text-white text-xs font-extrabold px-3 py-1 rounded-full">Mulai Patroli →</span>
             </div>
-            <p class="font-extrabold text-base text-slate-900 mt-2">Koridor III A</p>
+            <p class="font-extrabold text-base text-slate-900 mt-3">Koridor III A</p>
             <p class="text-xs text-slate-600 font-medium mt-0.5">Terminal Bulupitu – Kebondalem (A)</p>
           </button>
-
-          <button onclick="pilihKoridor('Koridor III B')" class="bg-white border border-slate-200 hover:border-purple-500 p-4 rounded-2xl text-left shadow-sm hover:shadow-md active:scale-[.99] transition">
-            <div class="flex items-start justify-between">
-              <span class="text-3xl">🚌</span>
+          <button onclick="pilihKoridor('Koridor III B')" class="bg-white border border-slate-200 hover:border-purple-500 p-4 rounded-2xl text-left shadow-sm hover:shadow-md transition">
+            <div class="flex items-center justify-between">
+              <span class="w-9 h-9 rounded-xl bg-purple-50 text-purple-700 border border-purple-200 flex items-center justify-center font-extrabold text-xs">3B</span>
               <span class="bg-purple-700 text-white text-xs font-extrabold px-3 py-1 rounded-full">Mulai Patroli →</span>
             </div>
-            <p class="font-extrabold text-base text-slate-900 mt-2">Koridor III B</p>
+            <p class="font-extrabold text-base text-slate-900 mt-3">Koridor III B</p>
             <p class="text-xs text-slate-600 font-medium mt-0.5">Terminal Bulupitu – Kebondalem (B)</p>
           </button>
-
-          <button onclick="pilihKoridor('Koridor IV')" class="bg-white border border-slate-200 hover:border-amber-500 p-4 rounded-2xl text-left shadow-sm hover:shadow-md active:scale-[.99] transition">
-            <div class="flex items-start justify-between">
-              <span class="text-3xl">🚌</span>
+          <button onclick="pilihKoridor('Koridor IV')" class="bg-white border border-slate-200 hover:border-amber-500 p-4 rounded-2xl text-left shadow-sm hover:shadow-md transition">
+            <div class="flex items-center justify-between">
+              <span class="w-9 h-9 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 flex items-center justify-center font-extrabold text-xs">K4</span>
               <span class="bg-amber-400 text-slate-950 text-xs font-extrabold px-3 py-1 rounded-full">Mulai Patroli →</span>
             </div>
-            <p class="font-extrabold text-base text-slate-900 mt-2">Koridor IV</p>
+            <p class="font-extrabold text-base text-slate-900 mt-3">Koridor IV</p>
             <p class="text-xs text-slate-600 font-medium mt-0.5">Terminal Bulupitu – Kejawar (RSUD)</p>
           </button>
-
-          <button onclick="pilihKoridor('Kantor Pusat')" class="bg-[#0F294A] hover:bg-slate-800 text-white p-4 rounded-2xl text-left shadow-sm hover:shadow-md active:scale-[.99] transition">
-            <div class="flex items-start justify-between">
-              <span class="text-3xl">🏢</span>
+          <button onclick="pilihKoridor('Kantor Pusat')" class="bg-[#0F294A] hover:bg-slate-800 text-white p-4 rounded-2xl text-left shadow-sm hover:shadow-md transition">
+            <div class="flex items-center justify-between">
+              <span class="w-9 h-9 rounded-xl bg-white/15 text-white border border-white/25 flex items-center justify-center font-extrabold text-xs">HQ</span>
               <span class="bg-white text-slate-900 text-xs font-extrabold px-3 py-1 rounded-full">Mulai Patroli →</span>
             </div>
-            <p class="font-extrabold text-base mt-2">Kantor Pusat</p>
-            <p class="text-xs text-blue-100 mt-0.5">Kantor, Pool Bus & Fasilitas</p>
+            <p class="font-extrabold text-base mt-3">Kantor Pusat</p>
+            <p class="text-xs text-blue-100 mt-0.5">Kantor &amp; Pool Bus</p>
           </button>
         </div>
       </div>
 
       <!-- ==================== PAGE 2: FORM PATROLI ==================== -->
       <div id="page-form" class="page">
-        <!-- Area Banner -->
         <div id="koridorLockBox" class="rounded-2xl p-4 text-white flex items-center gap-3 bg-blue-700 shadow-md">
-          <span class="text-3xl">🛡️</span>
+          <div class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+          </div>
           <div class="min-w-0 flex-1">
             <p class="text-[11px] opacity-90 font-extrabold uppercase tracking-wider">SEDANG PATROLI DI</p>
             <p id="koridorLockText" class="font-extrabold text-lg md:text-xl truncate">Koridor I</p>
@@ -256,159 +322,279 @@
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 mt-4">
-          <!-- LEFT COLUMN (Foto + Titik + GPS) -->
           <div class="lg:col-span-7 space-y-4">
-            <!-- 1. Foto Bukti -->
+            <!-- Foto Bukti -->
             <div class="bg-white rounded-2xl border border-slate-200 p-4 md:p-5 shadow-sm">
-              <p class="text-xs font-extrabold text-slate-700 uppercase">📷 1. FOTO BUKTI LAPANGAN <span class="text-red-600">* WAJIB</span> • <span id="statusKamera" class="text-blue-700">Belum ada foto.</span></p>
-              
+              <p class="text-xs font-extrabold text-slate-700 uppercase">1. FOTO BUKTI LAPANGAN <span id="lblFotoWajib" class="text-red-600">* WAJIB</span> • <span id="statusKamera" class="text-blue-700">Belum ada foto.</span></p>
               <div id="kameraPlaceholder" class="mt-3 border-2 border-dashed border-slate-300 rounded-2xl p-6 text-center bg-slate-50">
-                <p class="text-3xl">📷</p>
-                <p class="text-sm font-extrabold mt-1 text-slate-800">Ambil foto kondisi di lokasi</p>
-                <p class="text-xs text-slate-600 mt-0.5">Otomatis dikompres & siap dikirim ke WhatsApp & Server</p>
+                <div class="w-11 h-11 rounded-xl bg-white border border-slate-200 text-slate-500 flex items-center justify-center mx-auto mb-2">
+                  <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                </div>
+                <p class="text-sm font-extrabold text-slate-800">Ambil foto kondisi di lokasi</p>
+                <p class="text-xs text-slate-600 mt-0.5">Otomatis dikompres &amp; siap dikirim ke WhatsApp &amp; Server</p>
               </div>
-
               <div id="kameraAktif" class="hidden mt-3">
                 <video id="video" autoplay playsinline class="w-full h-60 md:h-72 object-cover rounded-2xl bg-black"></video>
                 <div class="grid grid-cols-3 gap-2 mt-2.5">
-                  <button onclick="gantiKamera()" class="bg-slate-200 hover:bg-slate-300 text-slate-900 py-3 rounded-xl font-bold text-xs">🔄 Balik</button>
-                  <button onclick="jepret()" class="bg-red-600 hover:bg-red-700 text-white py-3 rounded-xl font-extrabold text-xs shadow">📸 JEPRET</button>
-                  <button onclick="hentikanKamera()" class="bg-slate-200 hover:bg-slate-300 text-slate-900 py-3 rounded-xl font-bold text-xs">✕ Tutup</button>
+                  <button onclick="gantiKamera()" class="bg-slate-200 hover:bg-slate-300 text-slate-900 py-3 rounded-xl font-bold text-xs">Balik Kamera</button>
+                  <button onclick="jepret()" class="bg-red-600 hover:bg-red-700 text-white py-3 rounded-xl font-extrabold text-xs shadow">Ambil Foto</button>
+                  <button onclick="hentikanKamera()" class="bg-slate-200 hover:bg-slate-300 text-slate-900 py-3 rounded-xl font-bold text-xs">Tutup</button>
                 </div>
               </div>
-
               <div id="hasilBox" class="hidden mt-3">
                 <img id="hasilFoto" class="w-full h-60 md:h-72 object-cover rounded-2xl border border-slate-200">
                 <div class="grid grid-cols-2 gap-2 mt-2.5">
-                  <button onclick="pakaiFoto()" class="bg-emerald-600 hover:bg-emerald-700 text-white py-3 rounded-xl font-extrabold text-xs shadow">✅ PAKAI FOTO INI</button>
-                  <button onclick="ulangiFoto()" class="bg-slate-200 hover:bg-slate-300 text-slate-900 py-3 rounded-xl font-bold text-xs">🔄 ULANGI</button>
+                  <button onclick="pakaiFoto()" class="bg-emerald-600 hover:bg-emerald-700 text-white py-3 rounded-xl font-extrabold text-xs shadow">Pakai Foto Ini</button>
+                  <button onclick="ulangiFoto()" class="bg-slate-200 hover:bg-slate-300 text-slate-900 py-3 rounded-xl font-bold text-xs">Ulangi</button>
                 </div>
               </div>
-
               <canvas id="canvas" class="hidden"></canvas>
               <div id="galeriFoto" class="grid grid-cols-3 sm:grid-cols-4 gap-2.5 mt-3"></div>
-
               <div class="grid grid-cols-2 gap-2.5 mt-3">
-                <button onclick="bukaKamera()" class="bg-[#0F294A] hover:bg-slate-800 text-white py-3 rounded-xl font-extrabold text-xs md:text-sm shadow transition">📷 BUKA KAMERA</button>
+                <button onclick="bukaKamera()" class="bg-[#0F294A] hover:bg-slate-800 text-white py-3 rounded-xl font-extrabold text-xs md:text-sm shadow transition">Buka Kamera</button>
                 <label class="bg-white border-2 border-slate-300 hover:bg-slate-50 text-slate-900 py-3 rounded-xl font-extrabold text-xs md:text-sm text-center cursor-pointer transition flex items-center justify-center">
-                  🖼️ PILIH GALERI
+                  Pilih dari Galeri
                   <input type="file" accept="image/*" multiple onchange="previewGaleri(event)" class="hidden">
                 </label>
               </div>
             </div>
 
-            <!-- 2. Titik Pengecekan -->
+            <!-- Titik -->
             <div class="bg-white rounded-2xl border border-slate-200 p-4 md:p-5 shadow-sm">
-              <p class="text-xs font-extrabold text-slate-700 uppercase">📍 2. TITIK PENGECEKAN <span class="text-red-600">* WAJIB</span></p>
+              <p class="text-xs font-extrabold text-slate-700 uppercase">2. TITIK PENGECEKAN <span class="text-red-600">* WAJIB</span></p>
               <input id="inTitik" placeholder="Contoh: Pos Jaga Utama, Halte Pasar Pon, Parkir Bus..." class="w-full mt-2 border-2 border-slate-300 rounded-xl px-4 py-3 text-sm font-bold text-slate-900 outline-none focus:border-blue-700 bg-slate-50 transition">
               <div class="flex flex-wrap gap-1.5 mt-2.5">
                 <button type="button" onclick="isiTitik('Pos Jaga Utama')" class="bg-slate-100 hover:bg-blue-50 text-slate-800 border border-slate-300 px-3 py-1 rounded-full text-xs font-bold">Pos Jaga</button>
                 <button type="button" onclick="isiTitik('Gerbang & Parkir Bus')" class="bg-slate-100 hover:bg-blue-50 text-slate-800 border border-slate-300 px-3 py-1 rounded-full text-xs font-bold">Gerbang / Parkir</button>
                 <button type="button" onclick="isiTitik('Halte / Shelter Utama')" class="bg-slate-100 hover:bg-blue-50 text-slate-800 border border-slate-300 px-3 py-1 rounded-full text-xs font-bold">Halte / Shelter</button>
-                <button type="button" onclick="isiTitik('Ruang Pompa & Genset')" class="bg-slate-100 hover:bg-blue-50 text-slate-800 border border-slate-300 px-3 py-1 rounded-full text-xs font-bold">Pompa & Genset</button>
+                <button type="button" onclick="isiTitik('Ruang Pompa & Genset')" class="bg-slate-100 hover:bg-blue-50 text-slate-800 border border-slate-300 px-3 py-1 rounded-full text-xs font-bold">Pompa &amp; Genset</button>
               </div>
             </div>
 
-            <!-- 3. Bukti Lokasi GPS -->
+            <!-- GPS -->
             <div class="bg-white rounded-2xl border border-slate-200 p-4 md:p-5 shadow-sm">
-              <p class="text-xs font-extrabold text-slate-700 uppercase">🗺️ 3. BUKTI LOKASI GPS <span class="text-red-600">* PENTING</span></p>
+              <p class="text-xs font-extrabold text-slate-700 uppercase">3. BUKTI LOKASI GPS <span class="text-red-600">* PENTING</span></p>
               <p class="text-xs text-slate-600 mt-1">Koordinat lokasi petugas akan tersimpan di database dan otomatis ikut ter-share ke WhatsApp.</p>
               <div id="gpsBox" class="bg-slate-50 border border-slate-300 rounded-xl p-3.5 mt-2.5 text-xs">
-                <p id="gpsStatus" class="font-extrabold text-slate-900">⚪ Belum dicek. Tekan tombol biru di bawah.</p>
+                <p id="gpsStatus" class="font-extrabold text-slate-900">Belum dicek. Tekan tombol di bawah untuk mengunci lokasi.</p>
                 <p id="gpsDetail" class="text-slate-600 font-medium mt-1">GPS: - • Akurasi: - • Waktu: -</p>
                 <div id="gpsLiveActions" class="hidden flex flex-wrap gap-2 mt-2.5"></div>
               </div>
-              <button id="btnGPS" onclick="cekGPS()" class="w-full bg-blue-700 hover:bg-blue-800 text-white py-3.5 rounded-xl font-extrabold text-xs md:text-sm mt-2.5 shadow transition">📍 AMBIL TITIK LOKASI GPS SEKARANG</button>
+              <button id="btnGPS" onclick="cekGPS()" class="w-full bg-blue-700 hover:bg-blue-800 text-white py-3.5 rounded-xl font-extrabold text-xs md:text-sm mt-2.5 shadow transition">Ambil Titik Lokasi GPS Sekarang</button>
               <div class="grid grid-cols-2 gap-2.5 mt-2">
-                <button onclick="cekGPS()" class="bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 py-2.5 rounded-xl font-bold text-xs">🔄 Refresh GPS</button>
-                <button onclick="lewatiGPS()" class="bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 py-2.5 rounded-xl font-bold text-xs">⏭️ Lewati GPS</button>
+                <button onclick="cekGPS()" class="bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 py-2.5 rounded-xl font-bold text-xs">Refresh GPS</button>
+                <button onclick="lewatiGPS()" class="bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 py-2.5 rounded-xl font-bold text-xs">Lewati GPS</button>
               </div>
             </div>
           </div>
 
-          <!-- RIGHT COLUMN (Checklist + Status + Catatan + Submit) -->
           <div class="lg:col-span-5 space-y-4">
-            <!-- 4. Checklist Item -->
             <div class="bg-white rounded-2xl border border-slate-200 p-4 md:p-5 shadow-sm">
-              <p class="text-xs font-extrabold text-slate-700 uppercase">🔍 4. ITEM PENGECEKAN UTAMA</p>
+              <p class="text-xs font-extrabold text-slate-700 uppercase">4. ITEM PENGECEKAN UTAMA</p>
               <div id="listCekItem" class="grid grid-cols-2 gap-2 mt-2.5"></div>
               <div class="flex gap-2 mt-3">
                 <input id="inItemBaru" placeholder="Tambah item lain..." class="flex-1 border-2 border-slate-300 rounded-xl px-3 py-2.5 text-xs font-bold text-slate-900 outline-none focus:border-blue-700 bg-slate-50">
-                <button onclick="tambahItemManual()" class="bg-blue-700 hover:bg-blue-800 text-white px-4 py-2.5 rounded-xl font-extrabold text-xs whitespace-nowrap shadow">+ TAMBAH</button>
+                <button onclick="tambahItemManual()" class="bg-blue-700 hover:bg-blue-800 text-white px-4 py-2.5 rounded-xl font-extrabold text-xs whitespace-nowrap shadow">+ Tambah</button>
               </div>
             </div>
 
-            <!-- 5. Status & Kondisi -->
             <div class="bg-white rounded-2xl border border-slate-200 p-4 md:p-5 shadow-sm">
-              <p class="text-xs font-extrabold text-slate-700 uppercase">🛡️ 5. HASIL PENGECEKAN</p>
+              <p class="text-xs font-extrabold text-slate-700 uppercase">5. HASIL PENGECEKAN</p>
               <div class="grid grid-cols-2 gap-2 mt-2">
-                <button id="btnAman" onclick="setStatus('aman')" class="py-3 rounded-xl font-extrabold border-2 bg-emerald-600 text-white border-emerald-600 text-sm transition">✅ AMAN</button>
-                <button id="btnTemuan" onclick="setStatus('temuan')" class="py-3 rounded-xl font-extrabold border-2 bg-white text-slate-700 border-slate-300 text-sm transition">⚠️ TEMUAN</button>
+                <button id="btnAman" onclick="setStatus('aman')" class="py-3 rounded-xl font-extrabold border-2 bg-emerald-600 text-white border-emerald-600 text-sm transition">AMAN</button>
+                <button id="btnTemuan" onclick="setStatus('temuan')" class="py-3 rounded-xl font-extrabold border-2 bg-white text-slate-700 border-slate-300 text-sm transition">TEMUAN</button>
               </div>
-
               <p class="text-xs font-extrabold text-slate-700 mt-4 uppercase">KONDISI FISIK</p>
               <div class="grid grid-cols-2 gap-2 mt-2">
-                <button id="kondBaik" onclick="setKondisi('Baik')" class="py-2.5 rounded-xl text-xs font-extrabold border-2 bg-emerald-600 text-white border-emerald-600">✅ Baik</button>
-                <button id="kondRusak" onclick="setKondisi('Rusak')" class="py-2.5 rounded-xl text-xs font-extrabold border-2 bg-white text-slate-700 border-slate-300">🔧 Bermasalah</button>
+                <button id="kondBaik" onclick="setKondisi('Baik')" class="py-2.5 rounded-xl text-xs font-extrabold border-2 bg-emerald-600 text-white border-emerald-600">Baik / Layak</button>
+                <button id="kondRusak" onclick="setKondisi('Rusak')" class="py-2.5 rounded-xl text-xs font-extrabold border-2 bg-white text-slate-700 border-slate-300">Bermasalah</button>
               </div>
-
               <p class="text-xs font-extrabold text-slate-700 mt-4 uppercase">TINGKAT PRIORITAS</p>
               <div class="grid grid-cols-3 gap-2 mt-2">
-                <button onclick="setPrioritas('Rendah', this)" class="priBtn py-2.5 rounded-xl text-xs font-extrabold border-2 border-slate-300 text-slate-800 bg-white">🟢 Rendah</button>
-                <button onclick="setPrioritas('Sedang', this)" class="priBtn on py-2.5 rounded-xl text-xs font-extrabold border-2 border-slate-300 text-slate-800 bg-white">🟡 Sedang</button>
-                <button onclick="setPrioritas('Tinggi', this)" class="priBtn py-2.5 rounded-xl text-xs font-extrabold border-2 border-slate-300 text-slate-800 bg-white">🔴 Tinggi</button>
+                <button onclick="setPrioritas('Rendah', this)" class="priBtn py-2.5 rounded-xl text-xs font-extrabold border-2 border-slate-300 text-slate-800 bg-white">Rendah</button>
+                <button onclick="setPrioritas('Sedang', this)" class="priBtn on py-2.5 rounded-xl text-xs font-extrabold border-2 border-slate-300 text-slate-800 bg-white">Sedang</button>
+                <button onclick="setPrioritas('Tinggi', this)" class="priBtn py-2.5 rounded-xl text-xs font-extrabold border-2 border-slate-300 text-slate-800 bg-white">Tinggi</button>
               </div>
             </div>
 
-            <!-- 6. Catatan -->
             <div class="bg-white rounded-2xl border border-slate-200 p-4 md:p-5 shadow-sm">
-              <p class="text-xs font-extrabold text-slate-700 uppercase">📝 6. CATATAN PETUGAS <span class="text-red-600">* WAJIB</span></p>
+              <p class="text-xs font-extrabold text-slate-700 uppercase">6. CATATAN PETUGAS <span class="text-red-600">* WAJIB</span></p>
               <textarea id="inCatatan" placeholder="Tuliskan detail kondisi lapangan yang dicek..." class="w-full mt-2 border-2 border-slate-300 rounded-xl px-4 py-3 text-sm font-semibold text-slate-900 outline-none focus:border-blue-700 bg-slate-50 h-24"></textarea>
               <div class="flex flex-wrap gap-1.5 mt-2">
-                <button onclick="isiCatatan('Kondisi aman terkendali, tidak ada temuan.')" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 px-2.5 py-1.5 rounded-full text-xs font-bold">✅ Aman terkendali</button>
-                <button onclick="isiCatatan('Perlu perbaikan / perhatian segera.')" class="bg-red-50 hover:bg-red-100 text-red-800 border border-red-200 px-2.5 py-1.5 rounded-full text-xs font-bold">⚠️ Perlu perbaikan</button>
-                <button onclick="isiCatatan('Area kotor, perlu dibersihkan.')" class="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 px-2.5 py-1.5 rounded-full text-xs font-bold">🧹 Perlu dibersihkan</button>
-                <button onclick="isiCatatan('Sudah ditindaklanjuti di lokasi.')" class="bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 px-2.5 py-1.5 rounded-full text-xs font-bold">🔧 Sudah ditangani</button>
+                <button onclick="isiCatatan('Kondisi aman terkendali, tidak ada temuan.')" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 px-2.5 py-1.5 rounded-full text-xs font-bold">Aman terkendali</button>
+                <button onclick="isiCatatan('Perlu perbaikan / perhatian segera.')" class="bg-red-50 hover:bg-red-100 text-red-800 border border-red-200 px-2.5 py-1.5 rounded-full text-xs font-bold">Perlu perbaikan</button>
+                <button onclick="isiCatatan('Area kotor, perlu dibersihkan.')" class="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 px-2.5 py-1.5 rounded-full text-xs font-bold">Perlu dibersihkan</button>
+                <button onclick="isiCatatan('Sudah ditindaklanjuti di lokasi.')" class="bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 px-2.5 py-1.5 rounded-full text-xs font-bold">Sudah ditangani</button>
               </div>
             </div>
 
-            <!-- Info Summary & Submit -->
             <div class="bg-blue-50 border border-blue-200 rounded-2xl p-4 text-xs text-slate-800">
-              <p class="font-extrabold text-blue-900">ℹ️ RINGKASAN DATA LAPORAN:</p>
+              <p class="font-extrabold text-blue-900 uppercase">Ringkasan Data Laporan:</p>
               <p class="mt-1"><b>Petugas:</b> <span id="infoPetugas">-</span> • <b>Area:</b> <span id="infoKoridor">-</span></p>
               <p class="mt-0.5"><b>Shift:</b> <span id="infoShift">-</span> (<span id="infoJamShift">-</span>) • <b>Foto:</b> <span id="infoFoto" class="font-bold text-blue-800">0 foto</span></p>
               <p class="mt-0.5"><b>Waktu:</b> <span id="infoWaktu">-</span></p>
             </div>
-
             <div id="errorBox" class="hidden bg-red-50 border border-red-300 rounded-2xl p-4 text-sm font-bold text-red-800"></div>
-
-            <button id="btnKirim" onclick="kirimLaporan()" class="w-full bg-blue-700 hover:bg-blue-800 text-white py-4 rounded-2xl font-extrabold text-sm md:text-base shadow-lg shadow-blue-700/25 transition">
-              📤 SIMPAN & KIRIM LAPORAN
-            </button>
-            <button onclick="bukaMenu('home')" class="w-full bg-slate-200 hover:bg-slate-300 text-slate-900 py-3 rounded-xl font-bold text-sm transition">
-              ← Batal / Kembali ke Beranda
-            </button>
+            <button id="btnKirim" onclick="kirimLaporan()" class="w-full bg-blue-700 hover:bg-blue-800 text-white py-4 rounded-2xl font-extrabold text-sm md:text-base shadow-lg shadow-blue-700/25 transition">Simpan &amp; Kirim Laporan</button>
+            <button onclick="bukaMenu('home')" class="w-full bg-slate-200 hover:bg-slate-300 text-slate-900 py-3 rounded-xl font-bold text-sm transition">← Batal / Kembali</button>
           </div>
         </div>
       </div>
 
-      <!-- ==================== PAGE 3: DAFTAR LAPORAN ==================== -->
-      <div id="page-laporan" class="page">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <h2 class="font-extrabold text-xl md:text-2xl text-slate-900">📋 Semua Laporan Patroli</h2>
+      <!-- ==================== PAGE 3: AMBIL CUTI & FORMULIR IZIN ==================== -->
+      <div id="page-cuti" class="page">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="font-extrabold text-xl md:text-2xl text-slate-900">Pengajuan Cuti, Izin &amp; Tukar Shift</h2>
+            <p class="text-xs md:text-sm text-slate-600 mt-0.5">Formulir resmi PT. Banyumas Raya Transportasi • otomatis masuk ke Rekap Bulanan</p>
+          </div>
           <div class="flex gap-2">
-            <button onclick="bukaShareRekap()" class="bg-[#25D366] hover:bg-emerald-500 text-slate-950 px-4 py-2.5 rounded-xl font-extrabold text-xs md:text-sm shadow-sm">📲 Share Rekap WA</button>
-            <button onclick="exportCSV()" class="bg-white border border-slate-300 hover:bg-slate-50 text-slate-900 px-4 py-2.5 rounded-xl font-bold text-xs md:text-sm shadow-sm">📥 Export CSV</button>
+            <button onclick="bukaContohFormulirCuti()" class="bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 px-3.5 py-2.5 rounded-xl font-extrabold text-xs shadow-sm">
+              Lihat Contoh Pengisian
+            </button>
           </div>
         </div>
-        
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <!-- LEFT: FORMULIR RESMI -->
+          <div class="lg:col-span-7">
+            <form onsubmit="kirimPengajuanCuti(event)" class="bg-white rounded-2xl border-2 border-slate-200 shadow-sm overflow-hidden">
+              <!-- Kop Formulir Resmi -->
+              <div class="bg-[#0F294A] text-white p-4 flex items-center gap-3.5">
+                <div class="w-12 h-12 bg-white rounded-xl p-1 shrink-0">
+                  <img src="assets/img/logo-transbanyumas.png" alt="Logo" class="w-full h-full object-contain">
+                </div>
+                <div class="min-w-0">
+                  <h3 class="text-sm md:text-base font-extrabold tracking-wide leading-tight">PT. BANYUMAS RAYA TRANSPORTASI ("Trans Banyumas")</h3>
+                  <p class="text-[11px] text-blue-200 mt-0.5">FORMULIR PERMOHONAN IZIN / TUKAR LIBUR / TUKAR SHIFT / CUTI / UMUMNYA</p>
+                </div>
+              </div>
+
+              <div class="p-4 md:p-6 space-y-4">
+                <!-- Identitas Pemohon -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div class="sm:col-span-1">
+                    <label class="text-xs font-extrabold text-slate-700 block mb-1">Nama Pemohon *</label>
+                    <input id="cutiPemohonNama" required placeholder="Sesuai nama akun" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-900 bg-slate-50">
+                  </div>
+                  <div>
+                    <label class="text-xs font-extrabold text-slate-700 block mb-1">No. ID Karyawan *</label>
+                    <input id="cutiPemohonNoId" required placeholder="Sesuai No. ID akun" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-900 bg-slate-50">
+                  </div>
+                  <div>
+                    <label class="text-xs font-extrabold text-slate-700 block mb-1">Divisi *</label>
+                    <input id="cutiPemohonDivisi" required value="SECURITY" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-900 bg-slate-50">
+                  </div>
+                </div>
+
+                <!-- Jenis Permohonan -->
+                <div>
+                  <label class="text-xs font-extrabold text-slate-700 block mb-2 uppercase">Dengan ini mengajukan permohonan: *</label>
+                  <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    <button type="button" data-jenis="Cuti" onclick="pilihJenisCuti('Cuti', this)" class="jenisCutiBtn py-2.5 px-3 rounded-xl border-2 text-xs font-extrabold transition">Cuti</button>
+                    <button type="button" data-jenis="Izin" onclick="pilihJenisCuti('Izin', this)" class="jenisCutiBtn py-2.5 px-3 rounded-xl border-2 text-xs font-extrabold transition">Izin</button>
+                    <button type="button" data-jenis="Tukar Shift" onclick="pilihJenisCuti('Tukar Shift', this)" class="jenisCutiBtn py-2.5 px-3 rounded-xl border-2 text-xs font-extrabold transition">Tukar Shift</button>
+                    <button type="button" data-jenis="Tukar Libur" onclick="pilihJenisCuti('Tukar Libur', this)" class="jenisCutiBtn py-2.5 px-3 rounded-xl border-2 text-xs font-extrabold transition">Tukar Libur</button>
+                    <button type="button" data-jenis="Long Shift" onclick="pilihJenisCuti('Long Shift', this)" class="jenisCutiBtn py-2.5 px-3 rounded-xl border-2 text-xs font-extrabold transition">Long Shift</button>
+                    <button type="button" data-jenis="Umumnya" onclick="pilihJenisCuti('Umumnya', this)" class="jenisCutiBtn py-2.5 px-3 rounded-xl border-2 text-xs font-extrabold transition">Umumnya</button>
+                  </div>
+                </div>
+
+                <!-- Tanggal Pengajuan, Mulai, Selesai, Masuk -->
+                <div class="bg-blue-50/70 border border-blue-200 rounded-2xl p-4 space-y-3">
+                  <div class="flex items-center justify-between">
+                    <p class="text-xs font-extrabold text-blue-900 uppercase">Jadwal &amp; Tanggal Permohonan</p>
+                    <span id="cutiDurasiBadge" class="text-[11px] font-extrabold bg-blue-700 text-white px-2.5 py-0.5 rounded-full">Durasi: 1 Hari</span>
+                  </div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label class="text-xs font-bold text-slate-700 block mb-1">Tanggal Pengajuan Cuti *</label>
+                      <input type="date" id="cutiTglPengajuan" required class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm font-bold text-slate-900 bg-white">
+                    </div>
+                    <div>
+                      <label class="text-xs font-bold text-slate-700 block mb-1">Tanggal Masuk Cuti / Kerja *</label>
+                      <input type="date" id="cutiTglMasuk" required class="w-full border border-blue-400 rounded-xl px-3 py-2 text-sm font-extrabold text-blue-800 bg-white">
+                    </div>
+                    <div>
+                      <label class="text-xs font-bold text-slate-700 block mb-1">Dari Tanggal Cuti / Izin *</label>
+                      <input type="date" id="cutiTglMulai" required onchange="updateDurasiCuti(true)" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm font-bold text-slate-900 bg-white">
+                    </div>
+                    <div>
+                      <label class="text-xs font-bold text-slate-700 block mb-1">Sampai Tanggal *</label>
+                      <input type="date" id="cutiTglSelesai" required onchange="updateDurasiCuti(true)" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm font-bold text-slate-900 bg-white">
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Alasan -->
+                <div>
+                  <label class="text-xs font-extrabold text-slate-700 block mb-1">Alasan Pengajuan *</label>
+                  <textarea id="cutiAlasan" required placeholder="Contoh: Menghadiri acara keluarga / Mengantar orang tua berobat / Keperluan mendesak..." class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-900 bg-slate-50 h-20"></textarea>
+                  <div class="flex flex-wrap gap-1.5 mt-2">
+                    <button type="button" onclick="isiContohAlasanCuti('Keperluan keluarga penting (acara keluarga di luar kota).')" class="bg-slate-100 hover:bg-blue-50 border border-slate-300 px-2.5 py-1 rounded-full text-[11px] font-bold">Keperluan Keluarga</button>
+                    <button type="button" onclick="isiContohAlasanCuti('Kondisi kurang sehat / pemeriksaan medis dokter.')" class="bg-slate-100 hover:bg-blue-50 border border-slate-300 px-2.5 py-1 rounded-full text-[11px] font-bold">Sakit / Medis</button>
+                    <button type="button" onclick="isiContohAlasanCuti('Mengurus administrasi keluarga / dokumen pribadi penting.')" class="bg-slate-100 hover:bg-blue-50 border border-slate-300 px-2.5 py-1 rounded-full text-[11px] font-bold">Keperluan Umum</button>
+                  </div>
+                </div>
+
+                <!-- Pengganti -->
+                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2.5">
+                  <div>
+                    <p class="text-xs font-extrabold text-slate-800">Data Rekan Pengganti</p>
+                    <p id="cutiPenggantiHint" class="text-[11px] text-slate-500">(Isi jika ada rekan Security yang menggantikan)</p>
+                  </div>
+                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <input id="cutiPenggantiNama" placeholder="Nama Pengganti" class="border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold text-slate-900 bg-white">
+                    <input id="cutiPenggantiNoId" placeholder="No. ID Pengganti" class="border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold text-slate-900 bg-white">
+                    <input id="cutiPenggantiDivisi" value="SECURITY" placeholder="Divisi" class="border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold text-slate-900 bg-white">
+                  </div>
+                </div>
+
+                <!-- Pernyataan Tanggung Jawab Resmi -->
+                <label class="flex items-start gap-2.5 bg-amber-50 border border-amber-200 rounded-xl p-3 cursor-pointer">
+                  <input type="checkbox" id="cutiPernyataan" required class="mt-0.5 w-4 h-4 accent-blue-700 shrink-0">
+                  <span class="text-xs text-slate-800 leading-snug font-medium">
+                    <em>"Surat ini dibuat dan diajukan sesuai dengan alasan yang saya ajukan. Apabila saya terbukti bersalah atas pengajuan izin ini, saya siap bertanggung jawab dengan menerima sanksi dari perusahaan."</em>
+                  </span>
+                </label>
+
+                <button type="submit" id="btnKirimCuti" class="w-full bg-blue-700 hover:bg-blue-800 text-white py-3.5 rounded-2xl font-extrabold text-sm shadow-lg shadow-blue-700/20 transition">
+                  Ajukan Formulir Cuti / Izin Sekarang
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <!-- RIGHT: RIWAYAT PENGAJUAN -->
+          <div class="lg:col-span-5 space-y-3">
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex items-center justify-between">
+              <div>
+                <h3 class="font-extrabold text-sm md:text-base text-slate-900">Status Pengajuan Saya</h3>
+                <p class="text-[11px] text-slate-500">Klik "Surat Resmi" untuk cetak / simpan PDF</p>
+              </div>
+              <button onclick="renderDaftarCutiSaya()" class="bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-lg text-xs font-bold">Refresh</button>
+            </div>
+            <div id="listCutiSaya" class="space-y-3"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== PAGE 4: DAFTAR LAPORAN ==================== -->
+      <div id="page-laporan" class="page">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <h2 class="font-extrabold text-xl md:text-2xl text-slate-900">Laporan Patroli Saya</h2>
+          <div class="flex gap-2">
+            <button onclick="bukaShareRekap()" class="bg-[#25D366] hover:bg-emerald-500 text-slate-950 px-4 py-2.5 rounded-xl font-extrabold text-xs md:text-sm shadow-sm">Share Rekap WA</button>
+            <button onclick="exportCSV()" class="bg-white border border-slate-300 hover:bg-slate-50 text-slate-900 px-4 py-2.5 rounded-xl font-bold text-xs md:text-sm shadow-sm">Export CSV</button>
+          </div>
+        </div>
         <div class="bg-white rounded-2xl border border-slate-200 p-4 mt-4 shadow-sm">
           <div class="flex flex-col sm:flex-row gap-3">
             <div class="flex gap-2 flex-1">
               <input id="filterBulan" type="month" onchange="renderLaporan()" class="flex-1 border border-slate-300 rounded-xl px-3 py-2.5 text-xs md:text-sm font-bold text-slate-900 bg-slate-50">
               <button onclick="const n=new Date(); document.getElementById('filterBulan').value=`${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}`; renderLaporan();" class="bg-[#0F294A] text-white px-4 py-2.5 rounded-xl text-xs font-bold">Bulan Ini</button>
             </div>
-            <input oninput="filterLaporanText(this.value)" placeholder="🔍 Cari titik / catatan / petugas..." class="flex-1 border border-slate-300 rounded-xl px-4 py-2.5 text-sm font-medium text-slate-900 bg-slate-50 outline-none focus:border-blue-700">
+            <input oninput="filterLaporanText(this.value)" placeholder="Cari titik / catatan / petugas..." class="flex-1 border border-slate-300 rounded-xl px-4 py-2.5 text-sm font-medium text-slate-900 bg-slate-50 outline-none focus:border-blue-700">
           </div>
           <div class="grid grid-cols-3 gap-3 mt-3">
             <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-center"><p id="rekapTotal" class="font-extrabold text-xl text-slate-900">0</p><p class="text-xs font-bold text-slate-600">TOTAL</p></div>
@@ -416,109 +602,484 @@
             <div class="bg-red-50 border border-red-200 rounded-xl p-3 text-center"><p id="rekapTemuan" class="font-extrabold text-xl text-red-700">0</p><p class="text-xs font-bold text-red-800">TEMUAN</p></div>
           </div>
         </div>
-
         <div class="flex gap-2 mt-3 overflow-x-auto no-scrollbar pb-1">
           <button onclick="setFilterLaporan('semua', this)" class="chip on whitespace-nowrap bg-white border border-slate-300 text-slate-800 px-3.5 py-2 rounded-full text-xs font-bold">Semua</button>
-          <button onclick="setFilterLaporan('Koridor I', this)" class="chip whitespace-nowrap bg-white border border-slate-300 text-slate-800 px-3.5 py-2 rounded-full text-xs font-bold">🔵 Koridor I</button>
-          <button onclick="setFilterLaporan('Koridor II', this)" class="chip whitespace-nowrap bg-white border border-slate-300 text-slate-800 px-3.5 py-2 rounded-full text-xs font-bold">🩵 Koridor II</button>
-          <button onclick="setFilterLaporan('Koridor III A', this)" class="chip whitespace-nowrap bg-white border border-slate-300 text-slate-800 px-3.5 py-2 rounded-full text-xs font-bold">🔴 Koridor III A</button>
-          <button onclick="setFilterLaporan('Koridor III B', this)" class="chip whitespace-nowrap bg-white border border-slate-300 text-slate-800 px-3.5 py-2 rounded-full text-xs font-bold">🟣 Koridor III B</button>
-          <button onclick="setFilterLaporan('Koridor IV', this)" class="chip whitespace-nowrap bg-white border border-slate-300 text-slate-800 px-3.5 py-2 rounded-full text-xs font-bold">🟡 Koridor IV</button>
-          <button onclick="setFilterLaporan('Kantor Pusat', this)" class="chip whitespace-nowrap bg-white border border-slate-300 text-slate-800 px-3.5 py-2 rounded-full text-xs font-bold">🏢 Kantor</button>
+          <button onclick="setFilterLaporan('Koridor I', this)" class="chip whitespace-nowrap bg-white border border-slate-300 text-slate-800 px-3.5 py-2 rounded-full text-xs font-bold">Koridor I</button>
+          <button onclick="setFilterLaporan('Koridor II', this)" class="chip whitespace-nowrap bg-white border border-slate-300 text-slate-800 px-3.5 py-2 rounded-full text-xs font-bold">Koridor II</button>
+          <button onclick="setFilterLaporan('Koridor III A', this)" class="chip whitespace-nowrap bg-white border border-slate-300 text-slate-800 px-3.5 py-2 rounded-full text-xs font-bold">Koridor III A</button>
+          <button onclick="setFilterLaporan('Koridor III B', this)" class="chip whitespace-nowrap bg-white border border-slate-300 text-slate-800 px-3.5 py-2 rounded-full text-xs font-bold">Koridor III B</button>
+          <button onclick="setFilterLaporan('Koridor IV', this)" class="chip whitespace-nowrap bg-white border border-slate-300 text-slate-800 px-3.5 py-2 rounded-full text-xs font-bold">Koridor IV</button>
+          <button onclick="setFilterLaporan('Kantor Pusat', this)" class="chip whitespace-nowrap bg-white border border-slate-300 text-slate-800 px-3.5 py-2 rounded-full text-xs font-bold">Kantor Pusat</button>
         </div>
-
         <div id="listLaporan" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 mt-4"></div>
       </div>
 
-      <!-- ==================== PAGE 4: RIWAYAT SAYA ==================== -->
+      <!-- ==================== PAGE 5: RIWAYAT SAYA (INTEGRATED & RESPONSIVE) ==================== -->
       <div id="page-riwayat" class="page">
-        <div class="flex justify-between items-center">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h2 class="font-extrabold text-xl md:text-2xl text-slate-900">🕐 Riwayat Patroli Saya</h2>
-            <p class="text-xs md:text-sm text-slate-600 mt-0.5">Semua laporan lengkap dengan foto & titik GPS yang pernah Anda kirim.</p>
+            <h2 class="font-extrabold text-xl md:text-2xl text-slate-900">Riwayat Patroli Saya</h2>
+            <p class="text-xs md:text-sm text-slate-600 mt-0.5">Arsip pribadi terintegrasi dengan bukti foto, titik GPS &amp; status tindak lanjut</p>
           </div>
-          <span id="riwayatCount" class="text-xs bg-[#0F294A] text-white px-3.5 py-1.5 rounded-full font-extrabold">0 laporan</span>
+          <div class="flex items-center gap-2">
+            <span id="riwayatCount" class="text-xs bg-[#0F294A] text-white px-3.5 py-1.5 rounded-full font-extrabold">0 laporan</span>
+            <button onclick="exportRiwayatCSV()" class="bg-white border border-slate-300 hover:bg-slate-50 text-slate-900 px-3.5 py-2 rounded-xl font-bold text-xs shadow-sm">Export CSV</button>
+            <button onclick="renderRiwayat()" class="bg-blue-700 hover:bg-blue-800 text-white px-3.5 py-2 rounded-xl font-bold text-xs shadow-sm">Refresh</button>
+          </div>
         </div>
-        <input oninput="filterRiwayatText(this.value)" placeholder="🔍 Cari riwayat berdasarkan titik atau catatan..." class="w-full max-w-md mt-3 border border-slate-300 rounded-xl px-4 py-2.5 text-sm font-medium text-slate-900 bg-white outline-none focus:border-blue-700 shadow-sm">
-        <div id="listRiwayat" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 mt-4"></div>
+
+        <!-- Ringkasan Statistik Pribadi -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4">
+          <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm">
+            <p class="text-[11px] font-bold uppercase text-slate-500">Total Patroli</p>
+            <p id="riwStatTotal" class="text-2xl font-extrabold text-slate-900 mt-1">0</p>
+          </div>
+          <div class="bg-white rounded-2xl border border-emerald-200 p-3.5 shadow-sm">
+            <p class="text-[11px] font-bold uppercase text-emerald-700">Kondisi Aman</p>
+            <p id="riwStatAman" class="text-2xl font-extrabold text-emerald-700 mt-1">0</p>
+          </div>
+          <div class="bg-white rounded-2xl border border-red-200 p-3.5 shadow-sm">
+            <p class="text-[11px] font-bold uppercase text-red-700">Ada Temuan</p>
+            <p id="riwStatTemuan" class="text-2xl font-extrabold text-red-600 mt-1">0</p>
+          </div>
+          <div class="bg-white rounded-2xl border border-blue-200 p-3.5 shadow-sm">
+            <p class="text-[11px] font-bold uppercase text-blue-700">GPS Terkunci</p>
+            <p id="riwStatGps" class="text-2xl font-extrabold text-blue-700 mt-1">0</p>
+          </div>
+        </div>
+
+        <!-- Filter Bar Terintegrasi -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 mt-4 shadow-sm">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div>
+              <label class="text-[11px] font-bold text-slate-500 uppercase block mb-1">Periode Bulan</label>
+              <input id="riwayatFilterBulan" type="month" onchange="renderRiwayat()" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs md:text-sm font-bold text-slate-900 bg-slate-50">
+            </div>
+            <div>
+              <label class="text-[11px] font-bold text-slate-500 uppercase block mb-1">Area / Koridor</label>
+              <select id="riwayatFilterKoridor" onchange="renderRiwayat()" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs md:text-sm font-bold text-slate-900 bg-slate-50">
+                <option value="">Semua Koridor</option>
+                <option value="Koridor I">Koridor I</option>
+                <option value="Koridor II">Koridor II</option>
+                <option value="Koridor III A">Koridor III A</option>
+                <option value="Koridor III B">Koridor III B</option>
+                <option value="Koridor IV">Koridor IV</option>
+                <option value="Kantor Pusat">Kantor Pusat</option>
+              </select>
+            </div>
+            <div>
+              <label class="text-[11px] font-bold text-slate-500 uppercase block mb-1">Status Laporan</label>
+              <select id="riwayatFilterStatus" onchange="renderRiwayat()" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs md:text-sm font-bold text-slate-900 bg-slate-50">
+                <option value="">Semua Status</option>
+                <option value="aman">Aman</option>
+                <option value="temuan">Temuan</option>
+              </select>
+            </div>
+            <div>
+              <label class="text-[11px] font-bold text-slate-500 uppercase block mb-1">Cari Titik / Catatan</label>
+              <input id="riwayatSearchInput" oninput="filterRiwayatText(this.value)" placeholder="Ketik kata kunci..." class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs md:text-sm font-medium text-slate-900 bg-slate-50 outline-none focus:border-blue-700">
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2 mt-3 pt-2.5 border-t border-slate-100">
+            <span class="text-[11px] text-slate-500 font-medium">Menampilkan riwayat berdasarkan akun yang sedang login</span>
+            <button type="button" onclick="resetFilterRiwayat()" class="text-xs font-bold text-blue-700 hover:underline">Reset Filter</button>
+          </div>
+        </div>
+
+        <!-- Laptop Structured Table View -->
+        <div class="hidden lg:block bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mt-4">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left">
+              <thead>
+                <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold text-slate-600 uppercase">
+                  <th class="px-4 py-3">Waktu &amp; Shift</th>
+                  <th class="px-4 py-3">Koridor &amp; Titik</th>
+                  <th class="px-4 py-3">Status &amp; Kondisi</th>
+                  <th class="px-4 py-3">Bukti GPS</th>
+                  <th class="px-4 py-3">Foto</th>
+                  <th class="px-4 py-3">Tindak Lanjut</th>
+                  <th class="px-4 py-3 text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="riwayatTableBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Mobile & Tablet Card View -->
+        <div id="listRiwayat" class="lg:hidden grid grid-cols-1 sm:grid-cols-2 gap-3.5 mt-4"></div>
       </div>
 
-      <!-- ==================== PAGE 5: REKAP BULANAN ==================== -->
+      <!-- ==================== PAGE 6: REKAP BULANAN PROFESIONAL ==================== -->
       <div id="page-rekap" class="page">
+        <!-- Dokumen resmi untuk Cetak / Save PDF (diisi oleh rekap.js) -->
+        <div id="rekapPrintArea" class="print-only"></div>
+
+        <!-- Tampilan layar -->
+        <div class="no-print">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <h2 class="font-extrabold text-xl md:text-2xl text-slate-900">📊 Rekap Patroli Trans Banyumas</h2>
-          <div class="flex gap-2">
-            <button onclick="shareRekapWA('Pagi')" class="bg-amber-500 hover:bg-amber-600 text-white px-4 py-2.5 rounded-xl font-extrabold text-xs md:text-sm shadow">☀️ Share Pagi</button>
-            <button onclick="shareRekapWA('Malam')" class="bg-[#0F294A] hover:bg-slate-800 text-white px-4 py-2.5 rounded-xl font-extrabold text-xs md:text-sm shadow">🌙 Share Malam</button>
+          <div>
+            <h2 class="font-extrabold text-xl md:text-2xl text-slate-900">Rekapitulasi Bulanan</h2>
+            <p class="text-xs md:text-sm text-slate-600">Gabungan Rekap Patroli Lapangan &amp; Pengajuan Cuti / Izin Security</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="window.print()" class="bg-slate-800 hover:bg-slate-900 text-white px-3.5 py-2.5 rounded-xl font-bold text-xs shadow-sm">Cetak Resmi PDF</button>
+            <button onclick="shareRekapWA('Pagi')" class="bg-amber-500 hover:bg-amber-600 text-white px-3.5 py-2.5 rounded-xl font-extrabold text-xs shadow">Share Pagi WA</button>
+            <button onclick="shareRekapWA('Malam')" class="bg-[#0F294A] hover:bg-slate-800 text-white px-3.5 py-2.5 rounded-xl font-extrabold text-xs shadow">Share Malam WA</button>
           </div>
         </div>
-        
+
+        <!-- Filter & KPI Grid -->
         <div class="bg-white rounded-2xl border border-slate-200 p-4 mt-4 shadow-sm">
-          <div class="flex gap-2 max-w-md">
+          <div class="flex gap-2 max-w-md no-print mb-4">
             <input id="filterBulanRekap" type="month" onchange="renderRekap()" class="flex-1 border border-slate-300 rounded-xl px-3 py-2.5 text-xs md:text-sm font-bold text-slate-900 bg-slate-50">
             <button onclick="setBulanIniRekap()" class="bg-[#0F294A] text-white px-4 py-2.5 rounded-xl text-xs font-bold">Bulan Ini</button>
           </div>
-          <div class="grid grid-cols-3 gap-3 mt-3">
-            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-center"><p id="rekapBulanTotal" class="font-extrabold text-xl text-slate-900">0</p><p class="text-xs font-bold text-slate-600">TOTAL</p></div>
-            <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-center"><p id="rekapBulanAman" class="font-extrabold text-xl text-emerald-700">0</p><p class="text-xs font-bold text-emerald-800">AMAN</p></div>
-            <div class="bg-red-50 border border-red-200 rounded-xl p-3 text-center"><p id="rekapBulanTemuan" class="font-extrabold text-xl text-red-700">0</p><p class="text-xs font-bold text-red-800">TEMUAN</p></div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-center"><p id="rekapBulanTotal" class="font-extrabold text-xl text-slate-900">0</p><p class="text-[11px] font-bold text-slate-600">PATROLI</p></div>
+            <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-center"><p id="rekapBulanAman" class="font-extrabold text-xl text-emerald-700">0</p><p class="text-[11px] font-bold text-emerald-800">AMAN</p></div>
+            <div class="bg-red-50 border border-red-200 rounded-xl p-3 text-center"><p id="rekapBulanTemuan" class="font-extrabold text-xl text-red-700">0</p><p class="text-[11px] font-bold text-red-800">TEMUAN</p></div>
+            <div class="bg-blue-50 border border-blue-200 rounded-xl p-3 text-center"><p id="rekapBulanCutiTotal" class="font-extrabold text-xl text-blue-700">0</p><p class="text-[11px] font-bold text-blue-800">AJUAN CUTI/IZIN</p></div>
+            <div class="bg-teal-50 border border-teal-200 rounded-xl p-3 text-center"><p id="rekapBulanCutiDisetujui" class="font-extrabold text-xl text-teal-700">0</p><p class="text-[11px] font-bold text-teal-800">CUTI DISETUJUI</p></div>
+            <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-center"><p id="rekapBulanCutiMenunggu" class="font-extrabold text-xl text-amber-700">0</p><p class="text-[11px] font-bold text-amber-800">MENUNGGU</p></div>
           </div>
         </div>
 
-        <div class="flex gap-2 mt-3 overflow-x-auto no-scrollbar pb-1">
-          <button onclick="setFilterRekap('semua', this)" class="chip on whitespace-nowrap bg-white border border-slate-300 text-slate-800 px-3.5 py-2 rounded-full text-xs font-bold">Semua</button>
-          <button onclick="setFilterRekap('Koridor I', this)" class="chip whitespace-nowrap bg-white border border-slate-300 text-slate-800 px-3.5 py-2 rounded-full text-xs font-bold">🔵 I</button>
-          <button onclick="setFilterRekap('Koridor II', this)" class="chip whitespace-nowrap bg-white border border-slate-300 text-slate-800 px-3.5 py-2 rounded-full text-xs font-bold">🩵 II</button>
-          <button onclick="setFilterRekap('Koridor III A', this)" class="chip whitespace-nowrap bg-white border border-slate-300 text-slate-800 px-3.5 py-2 rounded-full text-xs font-bold">🔴 III A</button>
-          <button onclick="setFilterRekap('Koridor III B', this)" class="chip whitespace-nowrap bg-white border border-slate-300 text-slate-800 px-3.5 py-2 rounded-full text-xs font-bold">🟣 III B</button>
-          <button onclick="setFilterRekap('Koridor IV', this)" class="chip whitespace-nowrap bg-white border border-slate-300 text-slate-800 px-3.5 py-2 rounded-full text-xs font-bold">🟡 IV</button>
-          <button onclick="setFilterRekap('Kantor Pusat', this)" class="chip whitespace-nowrap bg-white border border-slate-300 text-slate-800 px-3.5 py-2 rounded-full text-xs font-bold">🏢 Kantor</button>
+        <!-- Section 1: Tabel Resmi Pengajuan Cuti & Izin Bulan Ini -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mt-5">
+          <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+            <h3 class="font-extrabold text-sm md:text-base text-slate-900">Rekapitulasi Pengajuan Cuti, Izin &amp; Tukar Shift Bulanan</h3>
+            <button onclick="bukaMenu('cuti')" class="no-print text-xs font-extrabold text-blue-700 hover:underline">+ Ajukan Baru →</button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left">
+              <thead>
+                <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold text-slate-600 uppercase">
+                  <th class="px-3 py-2.5">No</th>
+                  <th class="px-3 py-2.5">Nama &amp; No. ID</th>
+                  <th class="px-3 py-2.5">Jenis</th>
+                  <th class="px-3 py-2.5">Tgl Cuti/Izin</th>
+                  <th class="px-3 py-2.5">Tgl Masuk</th>
+                  <th class="px-3 py-2.5">Alasan</th>
+                  <th class="px-3 py-2.5">Status</th>
+                </tr>
+              </thead>
+              <tbody id="rekapCutiTableBody">
+                <tr><td colspan="7" class="px-4 py-6 text-center text-xs text-slate-400">Memuat data cuti...</td></tr>
+              </tbody>
+            </table>
+          </div>
         </div>
 
-        <div id="listRekap" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 mt-4"></div>
+        <!-- Section 2: Rekap Patroli Lapangan -->
+        <div class="mt-6">
+          <h3 class="font-extrabold text-sm md:text-base text-slate-900 mb-2">Daftar Laporan Patroli Lapangan Bulan Ini</h3>
+          <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1 no-print">
+            <button onclick="setFilterRekap('semua', this)" class="chip on whitespace-nowrap bg-white border border-slate-300 text-slate-800 px-3.5 py-2 rounded-full text-xs font-bold">Semua</button>
+            <button onclick="setFilterRekap('Koridor I', this)" class="chip whitespace-nowrap bg-white border border-slate-300 text-slate-800 px-3.5 py-2 rounded-full text-xs font-bold">Koridor I</button>
+            <button onclick="setFilterRekap('Koridor II', this)" class="chip whitespace-nowrap bg-white border border-slate-300 text-slate-800 px-3.5 py-2 rounded-full text-xs font-bold">Koridor II</button>
+            <button onclick="setFilterRekap('Koridor III A', this)" class="chip whitespace-nowrap bg-white border border-slate-300 text-slate-800 px-3.5 py-2 rounded-full text-xs font-bold">Koridor III A</button>
+            <button onclick="setFilterRekap('Koridor III B', this)" class="chip whitespace-nowrap bg-white border border-slate-300 text-slate-800 px-3.5 py-2 rounded-full text-xs font-bold">Koridor III B</button>
+            <button onclick="setFilterRekap('Koridor IV', this)" class="chip whitespace-nowrap bg-white border border-slate-300 text-slate-800 px-3.5 py-2 rounded-full text-xs font-bold">Koridor IV</button>
+            <button onclick="setFilterRekap('Kantor Pusat', this)" class="chip whitespace-nowrap bg-white border border-slate-300 text-slate-800 px-3.5 py-2 rounded-full text-xs font-bold">Kantor Pusat</button>
+          </div>
+          <div id="listRekap" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 mt-3"></div>
+        </div>
+        </div><!-- /tampilan layar -->
+      </div>
+
+      <!-- ==================== PAGE 7: HALAMAN KHUSUS PROFIL SECURITY ==================== -->
+      <div id="page-profil" class="page">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+          <div>
+            <h2 class="font-extrabold text-xl md:text-2xl text-slate-900">Profil &amp; KTA Digital Security</h2>
+            <p class="text-xs md:text-sm text-slate-600">Kelola identitas petugas, koridor tugas, keamanan sandi &amp; kontak Pool Terpadu</p>
+          </div>
+          <button onclick="bukaMenu('cuti')" class="bg-blue-700 hover:bg-blue-800 text-white px-4 py-2.5 rounded-xl text-xs font-extrabold shadow-sm">
+            Ajukan Cuti / Tukar Shift →
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <!-- LEFT: KTA DIGITAL + STATISTIK + KONTAK DARURAT POOL -->
+          <div class="lg:col-span-5 space-y-4">
+            <!-- KTA Card -->
+            <div class="rounded-3xl bg-gradient-to-br from-[#0F294A] via-blue-900 to-slate-900 text-white shadow-xl overflow-hidden border border-slate-700">
+              <div class="p-4 border-b border-white/15 flex items-center justify-between bg-black/20">
+                <div class="flex items-center gap-2.5">
+                  <div class="w-9 h-9 bg-white rounded-xl p-1"><img src="assets/img/logo-transbanyumas.png" class="w-full h-full object-contain"></div>
+                  <div>
+                    <p class="text-xs font-extrabold tracking-wide">PT. BANYUMAS RAYA TRANSPORTASI</p>
+                    <p class="text-[10px] text-amber-300 font-bold uppercase tracking-wider">Kartu Tanda Anggota Security</p>
+                  </div>
+                </div>
+                <span class="bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold">AKTIF</span>
+              </div>
+
+              <div class="p-5 flex items-center gap-4">
+                <div class="relative shrink-0">
+                  <div class="w-20 h-20 rounded-2xl bg-blue-700 border-2 border-white/50 flex items-center justify-center overflow-hidden shadow-lg">
+                    <span id="ktaAvatarInitial" class="text-3xl font-extrabold text-white">S</span>
+                    <img id="ktaAvatarImg" src="" class="hidden w-full h-full object-cover">
+                  </div>
+                  <label class="absolute -bottom-2 -right-2 bg-amber-400 hover:bg-amber-300 text-slate-950 w-8 h-8 rounded-full flex items-center justify-center shadow cursor-pointer" title="Ubah Foto Profil">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                    <input type="file" accept="image/*" onchange="uploadFotoProfil(event)" class="hidden">
+                  </label>
+                </div>
+                <div class="min-w-0 flex-1">
+                  <p class="text-lg font-extrabold leading-tight truncate" id="ktaNama">Nama Petugas</p>
+                  <p class="text-xs text-blue-200 font-semibold mt-0.5" id="ktaUsername">@username</p>
+                  <div class="mt-2 flex flex-wrap gap-1.5">
+                    <span class="bg-white/15 px-2.5 py-0.5 rounded-lg text-[11px] font-extrabold">ID: <span id="ktaNoId">-</span></span>
+                    <span class="bg-amber-400 text-slate-950 px-2.5 py-0.5 rounded-lg text-[11px] font-extrabold" id="ktaDivisi">SECURITY</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="px-5 pb-5 grid grid-cols-2 gap-2.5 text-xs">
+                <div class="bg-white/10 rounded-xl p-2.5">
+                  <p class="text-[10px] text-blue-200 uppercase font-bold">Jabatan</p>
+                  <p class="font-bold mt-0.5 truncate" id="ktaJabatan">Petugas Security</p>
+                </div>
+                <div class="bg-white/10 rounded-xl p-2.5">
+                  <p class="text-[10px] text-blue-200 uppercase font-bold">Area Koridor</p>
+                  <p class="font-bold mt-0.5 truncate" id="ktaKoridor">Koridor I</p>
+                </div>
+                <div class="bg-white/10 rounded-xl p-2.5">
+                  <p class="text-[10px] text-blue-200 uppercase font-bold">Shift Default</p>
+                  <p class="font-bold mt-0.5" id="ktaShift">Shift Pagi</p>
+                </div>
+                <div class="bg-white/10 rounded-xl p-2.5">
+                  <p class="text-[10px] text-blue-200 uppercase font-bold">No HP / WA</p>
+                  <p class="font-bold mt-0.5 truncate" id="ktaNoHp">-</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Kinerja Bulan Ini -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+              <p class="text-xs font-extrabold text-slate-700 uppercase mb-3">Ringkasan Kinerja Pribadi (Bulan Ini)</p>
+              <div class="grid grid-cols-4 gap-2 text-center">
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                  <p class="text-lg font-extrabold text-slate-900" id="profStatPatroli">0</p>
+                  <p class="text-[10px] font-bold text-slate-500">Patroli</p>
+                </div>
+                <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-2.5">
+                  <p class="text-lg font-extrabold text-emerald-700" id="profStatAman">0</p>
+                  <p class="text-[10px] font-bold text-emerald-800">Aman</p>
+                </div>
+                <div class="bg-red-50 border border-red-200 rounded-xl p-2.5">
+                  <p class="text-lg font-extrabold text-red-700" id="profStatTemuan">0</p>
+                  <p class="text-[10px] font-bold text-red-800">Temuan</p>
+                </div>
+                <div class="bg-blue-50 border border-blue-200 rounded-xl p-2.5">
+                  <p class="text-lg font-extrabold text-blue-700" id="profStatCuti">0</p>
+                  <p class="text-[10px] font-bold text-blue-800">Cuti Acc</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Kontak Pool Terpadu & Kebijakan Privasi -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-2.5">
+              <p class="text-xs font-extrabold text-slate-800 uppercase">Pool Terpadu &amp; Kontak HRD / Operasional</p>
+              <p class="text-xs text-slate-600" id="poolAddressText">Jl. Sultan Agung No. 11 Kel. Karangklesem, Purwokerto</p>
+              <p class="text-xs font-bold text-slate-800">Telp: <span id="poolPhoneText">081353297288</span> • Email: <span id="poolEmailText">hrbanyumasraya@gmail.com</span></p>
+              <div class="grid grid-cols-2 gap-2 pt-1">
+                <a id="poolWaLink" href="https://wa.me/6281353297288" target="_blank" class="bg-[#25D366] hover:bg-emerald-500 text-slate-950 py-2 rounded-xl text-xs font-extrabold text-center">WA Pool Terpadu</a>
+                <button onclick="bukaKebijakanPrivasiProfil()" class="bg-slate-100 hover:bg-slate-200 text-slate-800 py-2 rounded-xl text-xs font-bold">Kebijakan Privasi</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- RIGHT: EDIT BIODATA + KEAMANAN SANDI -->
+          <div class="lg:col-span-7 space-y-5">
+            <form onsubmit="simpanProfilPetugas(event)" class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+              <h3 class="font-extrabold text-base text-slate-900 border-b border-slate-100 pb-3">Biodata &amp; Penugasan</h3>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label class="text-xs font-bold text-slate-700 block mb-1">Nama Lengkap *</label>
+                  <input id="profNama" required class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-900 bg-slate-50">
+                </div>
+                <div>
+                  <label class="text-xs font-bold text-slate-700 block mb-1">No. ID Karyawan / NIK Pool *</label>
+                  <input id="profNoId" required placeholder="Contoh: 21560004" class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-900 bg-slate-50">
+                </div>
+                <div>
+                  <label class="text-xs font-bold text-slate-700 block mb-1">Divisi</label>
+                  <input id="profDivisi" value="SECURITY" class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-900 bg-slate-50">
+                </div>
+                <div>
+                  <label class="text-xs font-bold text-slate-700 block mb-1">Jabatan / Posisi Tugas</label>
+                  <select id="profJabatan" class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-900 bg-slate-50">
+                    <option value="Petugas Security">Petugas Security</option>
+                    <option value="Anggota Security">Anggota Security</option>
+                    <option value="Danru / Komandan Regu">Danru / Komandan Regu</option>
+                    <option value="Security Pos Pool">Security Pos Pool Terpadu</option>
+                    <option value="Koordinator Lapangan">Koordinator Lapangan</option>
+                    <option value="Kepala Operasional">Kepala Operasional</option>
+                    <option value="HRD / Admin">HRD / Admin</option>
+                    <option value="Super Administrator">Super Administrator</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="text-xs font-bold text-slate-700 block mb-1">No HP / WhatsApp Aktif</label>
+                  <input id="profNoHp" placeholder="08xxxxxxxxxx" class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-900 bg-slate-50">
+                </div>
+                <div>
+                  <label class="text-xs font-bold text-slate-700 block mb-1">Koridor Tugas Utama</label>
+                  <select id="profKoridor" class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-900 bg-slate-50">
+                    <option value="Koridor I">Koridor I</option>
+                    <option value="Koridor II">Koridor II</option>
+                    <option value="Koridor III A">Koridor III A</option>
+                    <option value="Koridor III B">Koridor III B</option>
+                    <option value="Koridor IV">Koridor IV</option>
+                    <option value="Kantor Pusat">Kantor Pusat (Pool)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="text-xs font-bold text-slate-700 block mb-1">Shift Default</label>
+                  <select id="profShift" class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-900 bg-slate-50">
+                    <option value="Pagi">Pagi (07:00 - 19:00)</option>
+                    <option value="Malam">Malam (19:00 - 07:00)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="text-xs font-bold text-slate-700 block mb-1">Alamat Domisili</label>
+                  <input id="profAlamat" placeholder="Kecamatan / Kabupaten Banyumas" class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-900 bg-slate-50">
+                </div>
+              </div>
+              <button type="submit" class="w-full sm:w-auto px-6 py-3 bg-blue-700 hover:bg-blue-800 text-white rounded-xl font-extrabold text-sm shadow-sm transition">
+                Simpan Perubahan Profil
+              </button>
+            </form>
+
+            <!-- Change Password Form (with Eye Visibility Toggles) -->
+            <form onsubmit="simpanGantiPassword(event)" class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3.5">
+              <h3 class="font-extrabold text-base text-slate-900 border-b border-slate-100 pb-3">Keamanan Akun &amp; Ubah Kata Sandi</h3>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="relative">
+                  <input type="password" id="pwLama" required placeholder="Password lama" class="w-full border border-slate-300 rounded-xl pl-3.5 pr-10 py-2.5 text-sm text-slate-900 bg-slate-50">
+                  <button type="button" onclick="togglePasswordField('pwLama', this)" aria-label="Lihat password lama" title="Lihat / Sembunyikan kata sandi" class="absolute inset-y-0 right-0 flex items-center justify-center w-9 text-slate-400 hover:text-slate-700">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                  </button>
+                </div>
+                <div class="relative">
+                  <input type="password" id="pwBaru" required minlength="6" placeholder="Password baru (min 6)" class="w-full border border-slate-300 rounded-xl pl-3.5 pr-10 py-2.5 text-sm text-slate-900 bg-slate-50">
+                  <button type="button" onclick="togglePasswordField('pwBaru', this)" aria-label="Lihat password baru" title="Lihat / Sembunyikan kata sandi" class="absolute inset-y-0 right-0 flex items-center justify-center w-9 text-slate-400 hover:text-slate-700">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                  </button>
+                </div>
+                <div class="relative">
+                  <input type="password" id="pwKonfirm" required minlength="6" placeholder="Ulangi password baru" class="w-full border border-slate-300 rounded-xl pl-3.5 pr-10 py-2.5 text-sm text-slate-900 bg-slate-50">
+                  <button type="button" onclick="togglePasswordField('pwKonfirm', this)" aria-label="Lihat konfirmasi password baru" title="Lihat / Sembunyikan kata sandi" class="absolute inset-y-0 right-0 flex items-center justify-center w-9 text-slate-400 hover:text-slate-700">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                  </button>
+                </div>
+              </div>
+              <button type="submit" class="w-full sm:w-auto px-6 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-extrabold text-xs md:text-sm transition">
+                Perbarui Kata Sandi
+              </button>
+            </form>
+          </div>
+        </div>
       </div>
     </main>
   </div>
 
-  <!-- MOBILE BOTTOM NAVIGATION (< 768px only) -->
-  <nav id="bottomNav" class="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 px-2 py-2 z-40 shadow-lg">
-    <div class="grid grid-cols-5 gap-1">
-      <button onclick="bukaMenu('home')" data-nav="home" class="navBtn flex flex-col items-center py-1.5 rounded-xl text-blue-700 bg-blue-50">
-        <span class="text-lg">🏠</span>
-        <span class="text-[11px] font-bold">Home</span>
+  <!-- MOBILE BOTTOM NAVIGATION (< 768px) -->
+  <nav id="bottomNav" class="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 px-1 py-2 z-40 shadow-lg">
+    <div class="grid grid-cols-6 gap-0.5">
+      <button onclick="bukaMenu('home')" data-nav="home" class="navBtn flex flex-col items-center py-1 rounded-xl text-blue-700 bg-blue-50">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+        <span class="text-[10px] font-bold mt-0.5">Home</span>
       </button>
-      <button onclick="bukaMenu('form')" data-nav="form" class="navBtn flex flex-col items-center py-1.5 rounded-xl text-slate-600">
-        <span class="text-lg">📝</span>
-        <span class="text-[11px] font-bold">Patroli</span>
+      <button onclick="bukaMenu('form')" data-nav="form" class="navBtn flex flex-col items-center py-1 rounded-xl text-slate-600">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+        <span class="text-[10px] font-bold mt-0.5">Patroli</span>
       </button>
-      <button onclick="bukaMenu('laporan')" data-nav="laporan" class="navBtn flex flex-col items-center py-1.5 rounded-xl text-slate-600">
-        <span class="text-lg">📋</span>
-        <span class="text-[11px] font-bold">Laporan</span>
+      <button onclick="bukaMenu('cuti')" data-nav="cuti" class="navBtn flex flex-col items-center py-1 rounded-xl text-slate-600">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+        <span class="text-[10px] font-bold mt-0.5">Cuti</span>
       </button>
-      <button onclick="bukaMenu('riwayat')" data-nav="riwayat" class="navBtn flex flex-col items-center py-1.5 rounded-xl text-slate-600">
-        <span class="text-lg">🕐</span>
-        <span class="text-[11px] font-bold">Riwayat</span>
+      <button onclick="bukaMenu('riwayat')" data-nav="riwayat" class="navBtn flex flex-col items-center py-1 rounded-xl text-slate-600">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        <span class="text-[10px] font-bold mt-0.5">Riwayat</span>
       </button>
-      <button onclick="bukaMenu('rekap')" data-nav="rekap" class="navBtn flex flex-col items-center py-1.5 rounded-xl text-slate-600">
-        <span class="text-lg">📊</span>
-        <span class="text-[11px] font-bold">Rekap</span>
+      <button onclick="bukaMenu('rekap')" data-nav="rekap" class="navBtn flex flex-col items-center py-1 rounded-xl text-slate-600">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+        <span class="text-[10px] font-bold mt-0.5">Rekap</span>
+      </button>
+      <button onclick="bukaMenu('profil')" data-nav="profil" class="navBtn flex flex-col items-center py-1 rounded-xl text-slate-600">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+        <span class="text-[10px] font-bold mt-0.5">Profil</span>
       </button>
     </div>
   </nav>
 
+  <!-- Modal Contoh Pengisian Formulir Cuti -->
+  <div id="modalContohCuti" class="hidden fixed inset-0 bg-black/65 z-50 flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-lg rounded-3xl p-6 shadow-2xl max-h-[90vh] overflow-y-auto animate-popIn">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 class="font-extrabold text-base text-slate-900">Contoh Pengisian Formulir Cuti / Izin</h3>
+        <button onclick="tutupModal('modalContohCuti')" class="p-1.5 rounded-lg hover:bg-slate-100 font-bold">✕</button>
+      </div>
+      <div class="mt-4 bg-amber-50 border border-amber-200 rounded-2xl p-4 text-xs text-slate-800 space-y-2">
+        <p class="font-extrabold text-amber-900 uppercase">Panduan Standar PT. Banyumas Raya Transportasi:</p>
+        <div class="grid grid-cols-2 gap-2 bg-white p-3 rounded-xl border border-amber-200">
+          <p><b>Nama:</b> [Nama Petugas Sesuai Akun Login]</p>
+          <p><b>No. ID:</b> [No. ID Karyawan Anda]</p>
+          <p><b>Divisi:</b> [Divisi Anda]</p>
+          <p><b>Jenis:</b> Cuti / Tukar Libur / Umumnya</p>
+          <p><b>Tgl Pengajuan:</b> [Tanggal Pengajuan]</p>
+          <p><b>Tgl Cuti/Izin:</b> [Tanggal Mulai] – [Tanggal Selesai]</p>
+          <p class="col-span-2 text-blue-800"><b>Tgl Masuk Kembali:</b> [Tanggal Masuk Kerja]</p>
+          <p class="col-span-2"><b>Alasan:</b> [Alasan pengajuan Anda]</p>
+          <p class="col-span-2"><b>Pengganti:</b> [Nama rekan pengganti jika ada]</p>
+        </div>
+        <p class="text-[11px] text-slate-600">• Pilih <b>Umumnya</b> apabila keperluan izin tidak masuk ke Cuti Tahunan, Tukar Shift, Tukar Libur, maupun Long Shift.</p>
+      </div>
+      <div class="grid grid-cols-2 gap-2.5 mt-4">
+        <button onclick="terapkanContohKeForm()" class="bg-blue-700 hover:bg-blue-800 text-white py-3 rounded-xl font-extrabold text-xs">Isi Form Dengan Contoh</button>
+        <button onclick="tutupModal('modalContohCuti')" class="bg-slate-100 hover:bg-slate-200 text-slate-800 py-3 rounded-xl font-bold text-xs">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Preview & Print Surat Resmi Cuti/Izin -->
+  <div id="modalSuratCuti" class="hidden fixed inset-0 bg-black/65 z-50 flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-white w-full max-w-2xl rounded-3xl p-4 sm:p-6 shadow-2xl max-h-[92vh] overflow-y-auto animate-popIn">
+      <div class="flex items-center justify-between pb-3 mb-3 border-b border-slate-100 no-print">
+        <h3 class="font-extrabold text-base text-slate-900">Dokumen Resmi PT. Trans Banyumas</h3>
+        <div class="flex gap-2">
+          <button onclick="window.print()" class="bg-slate-900 text-white px-3.5 py-2 rounded-xl text-xs font-extrabold">Cetak / PDF</button>
+          <button onclick="tutupModal('modalSuratCuti')" class="bg-slate-100 px-3 py-2 rounded-xl text-xs font-bold">Tutup</button>
+        </div>
+      </div>
+      <div id="isiSuratCutiResmi"></div>
+    </div>
+  </div>
+
+  <!-- Modal Privacy Policy in Profil -->
+  <div id="modalPrivacyProfil" class="hidden fixed inset-0 bg-black/65 z-50 flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-lg rounded-3xl p-6 shadow-2xl max-h-[85vh] flex flex-col">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 class="font-extrabold text-base text-slate-900" id="profPrivacyTitle">Kebijakan Privasi</h3>
+        <button onclick="tutupModal('modalPrivacyProfil')" class="p-1.5 rounded-lg hover:bg-slate-100 font-bold">✕</button>
+      </div>
+      <div class="py-4 overflow-y-auto text-xs text-slate-700 whitespace-pre-line leading-relaxed" id="profPrivacyText"></div>
+      <button onclick="tutupModal('modalPrivacyProfil')" class="w-full bg-blue-700 text-white py-3 rounded-xl font-bold text-xs">Tutup</button>
+    </div>
+  </div>
+
   <!-- Modal Share Rekap WhatsApp -->
   <div id="modalShare" class="hidden fixed inset-0 bg-black/60 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl animate-popIn">
-      <div class="w-10 h-1 bg-slate-200 rounded-full mx-auto mb-4 sm:hidden"></div>
-      <h3 class="font-extrabold text-base text-slate-900">📤 Share Rekap Patroli ke WhatsApp</h3>
+      <h3 class="font-extrabold text-base text-slate-900">Share Rekap Patroli &amp; Cuti ke WhatsApp</h3>
       <p class="text-xs text-slate-600 mt-1">Pilih shift yang ingin dibagikan:</p>
       <div class="grid grid-cols-2 gap-2.5 mt-4">
-        <button onclick="shareRekapWA('Pagi')" class="bg-amber-400 hover:bg-amber-500 text-slate-950 py-3.5 rounded-xl font-extrabold text-xs shadow-sm">
-          ☀️ SHIFT PAGI<br><span class="font-bold opacity-80">07:00 - 19:00</span>
-        </button>
-        <button onclick="shareRekapWA('Malam')" class="bg-[#0F294A] hover:bg-slate-800 text-white py-3.5 rounded-xl font-extrabold text-xs shadow-sm">
-          🌙 SHIFT MALAM<br><span class="font-bold opacity-80">19:00 - 07:00</span>
-        </button>
+        <button onclick="shareRekapWA('Pagi')" class="bg-amber-400 hover:bg-amber-500 text-slate-950 py-3.5 rounded-xl font-extrabold text-xs shadow-sm">SHIFT PAGI<br><span class="font-bold opacity-80">07:00 - 19:00</span></button>
+        <button onclick="shareRekapWA('Malam')" class="bg-[#0F294A] hover:bg-slate-800 text-white py-3.5 rounded-xl font-extrabold text-xs shadow-sm">SHIFT MALAM<br><span class="font-bold opacity-80">19:00 - 07:00</span></button>
       </div>
       <button onclick="tutupModal('modalShare')" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-800 py-3 rounded-xl font-bold text-sm mt-4">Tutup</button>
     </div>
@@ -527,31 +1088,8 @@
   <!-- Modal Detail Laporan -->
   <div id="modalDetail" class="hidden fixed inset-0 bg-black/60 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="bg-white w-full max-w-xl rounded-t-3xl sm:rounded-3xl p-5 md:p-6 max-h-[90vh] overflow-y-auto shadow-2xl">
-      <div class="w-10 h-1 bg-slate-200 rounded-full mx-auto mb-4 sm:hidden"></div>
       <div id="isiDetail"></div>
       <button onclick="tutupModal('modalDetail')" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-800 py-3 rounded-xl font-bold text-sm mt-3">Tutup</button>
-    </div>
-  </div>
-
-  <!-- Modal Profil & Ganti Password Petugas -->
-  <div id="modalProfil" class="hidden fixed inset-0 bg-black/60 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
-    <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl animate-popIn">
-      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-        <h3 class="font-extrabold text-base text-slate-900">👤 Profil & Ganti Password</h3>
-        <button onclick="tutupModal('modalProfil')" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 font-bold">✕</button>
-      </div>
-      <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 mt-4 text-xs space-y-1 text-slate-700">
-        <p><b>Nama:</b> <span id="profilNama">-</span></p>
-        <p><b>Username:</b> @<span id="profilUsername">-</span> • <b>Role:</b> <span id="profilRole">-</span></p>
-        <p><b>Koridor Default:</b> <span id="profilKoridor">-</span></p>
-      </div>
-      <form onsubmit="simpanGantiPassword(event)" class="space-y-3 mt-4">
-        <p class="text-xs font-extrabold text-slate-800 uppercase">🔒 Ubah Kata Sandi</p>
-        <input type="password" id="pwLama" required placeholder="Password lama" class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 bg-white">
-        <input type="password" id="pwBaru" required minlength="6" placeholder="Password baru (min. 6 karakter)" class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 bg-white">
-        <input type="password" id="pwKonfirm" required minlength="6" placeholder="Ulangi password baru" class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 bg-white">
-        <button type="submit" class="w-full bg-blue-700 hover:bg-blue-800 text-white py-3 rounded-xl font-extrabold text-sm">Simpan Password Baru</button>
-      </form>
     </div>
   </div>
 
@@ -567,18 +1105,17 @@
     <p id="lightboxCaption" class="text-white text-xs text-center px-4 pb-2"></p>
     <div class="grid grid-cols-3 gap-2 p-4 max-w-lg mx-auto w-full">
       <button onclick="prevFoto()" class="bg-white/20 text-white py-3 rounded-xl font-bold text-sm">← Sebelumnya</button>
-      <button onclick="downloadFotoAktif()" class="bg-white text-slate-900 py-3 rounded-xl font-extrabold text-sm">⬇️ Download</button>
+      <button onclick="downloadFotoAktif()" class="bg-white text-slate-900 py-3 rounded-xl font-extrabold text-sm">Download</button>
       <button onclick="nextFoto()" class="bg-white/20 text-white py-3 rounded-xl font-bold text-sm">Berikutnya →</button>
     </div>
   </div>
 
-  <!-- Overlay Sukses Kirim (Dengan Share GPS & Foto Bukti Langsung ke WA!) -->
+  <!-- Overlay Sukses Kirim -->
   <div id="overlaySukses" class="hidden fixed inset-0 bg-black/65 z-[60] flex items-center justify-center p-4">
     <div class="bg-white rounded-3xl p-6 w-full max-w-md text-center shadow-2xl max-h-[92vh] overflow-y-auto animate-popIn">
       <div class="check-pop w-16 h-16 mx-auto bg-emerald-600 rounded-full flex items-center justify-center text-white text-3xl font-extrabold shadow-lg shadow-emerald-600/30">✓</div>
-      <h3 class="font-extrabold text-xl mt-3 text-slate-900">Laporan Tersimpan! 🎉</h3>
-      <p class="text-xs text-slate-600 mt-1">Bukti patroli, foto & titik lokasi siap dibagikan ke WhatsApp.</p>
-
+      <h3 class="font-extrabold text-xl mt-3 text-slate-900">Laporan Tersimpan</h3>
+      <p class="text-xs text-slate-600 mt-1">Bukti patroli, foto &amp; titik lokasi siap dibagikan ke WhatsApp.</p>
       <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 mt-4 text-left text-xs text-slate-800 space-y-1.5">
         <p><b>Area:</b> <span id="suksesKoridor">-</span> • <b>Shift:</b> <span id="suksesShift">-</span></p>
         <p><b>Titik:</b> <span id="suksesTitik">-</span></p>
@@ -586,22 +1123,13 @@
         <p><b>GPS:</b> <span id="suksesGPS">-</span></p>
         <div id="suksesGpsMapsWrap" class="pt-1"></div>
       </div>
-
-      <!-- Thumbnail Foto Bukti yang Siap Dishare -->
       <div id="suksesFotoPreview" class="flex gap-2 mt-3 overflow-x-auto pb-1 justify-center"></div>
-
-      <button onclick="shareLaporanWA()" class="w-full bg-[#25D366] hover:bg-emerald-500 text-slate-950 py-3.5 rounded-2xl font-extrabold text-sm mt-3 shadow-md transition">
-        📲 SHARE FOTO + LAPORAN + GPS KE WA
-      </button>
+      <button onclick="shareLaporanWA()" class="w-full bg-[#25D366] hover:bg-emerald-500 text-slate-950 py-3.5 rounded-2xl font-extrabold text-sm mt-3 shadow-md transition">Share Foto + Laporan + GPS ke WA</button>
       <div class="grid grid-cols-2 gap-2 mt-2">
-        <button onclick="shareGPSSajaWA()" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-300 py-2.5 rounded-xl font-extrabold text-xs transition">
-          🗺️ Share Titik GPS WA
-        </button>
-        <button onclick="copyFotoTerakhir()" class="bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-200 py-2.5 rounded-xl font-extrabold text-xs transition">
-          🖼️ Copy Foto Bukti
-        </button>
+        <button onclick="shareGPSSajaWA()" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-300 py-2.5 rounded-xl font-extrabold text-xs transition">Share Titik GPS WA</button>
+        <button onclick="copyFotoTerakhir()" class="bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-200 py-2.5 rounded-xl font-extrabold text-xs transition">Copy Foto Bukti</button>
       </div>
-      <button onclick="copyLaporan()" class="w-full bg-white border border-slate-300 hover:bg-slate-50 text-slate-900 py-2.5 rounded-xl font-bold text-xs mt-2">📋 Copy Teks Laporan & Link GPS</button>
+      <button onclick="copyLaporan()" class="w-full bg-white border border-slate-300 hover:bg-slate-50 text-slate-900 py-2.5 rounded-xl font-bold text-xs mt-2">Copy Teks Laporan &amp; Link GPS</button>
       <button onclick="tutupSuksesKeHome()" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-800 py-3 rounded-xl font-bold text-sm mt-2">← Kembali ke Home</button>
     </div>
   </div>
@@ -613,6 +1141,7 @@
   <script src="js/gps.js"></script>
   <script src="js/camera.js"></script>
   <script src="js/laporan.js"></script>
+  <script src="js/cuti.js"></script>
   <script src="js/rekap.js"></script>
   <script src="js/app.js"></script>
 </body>

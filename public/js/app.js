@@ -1,7 +1,8 @@
 /**
  * Main Application Logic (Security Dashboard SPA)
- * Multi-device Responsive (HP / Tablet / Laptop), Shift Management, Checklist, Profile & Change Password
- * Trans Banyumas Security Patrol System
+ * Multi-device Responsive (HP / Tablet / Laptop), Rich Security Profile Page,
+ * Leave/Shift Request Page (Cuti), Shift Management, & Password Management
+ * PT. Banyumas Raya Transportasi ("Trans Banyumas")
  */
 
 const ITEMS_DEFAULT = {
@@ -39,8 +40,61 @@ try {
   if (s && s.Pagi && s.Malam) SHIFT_JAM = s;
 } catch {}
 
-function simpanShiftJam() {
+function simpanShiftJam(manual = false) {
   localStorage.setItem('tb_shiftJam', JSON.stringify(SHIFT_JAM));
+  if (manual) localStorage.setItem('tb_shiftJamCustom', '1');
+}
+
+function updateShiftButtonLabels() {
+  const p = document.getElementById('btnShiftPagiJam');
+  const m = document.getElementById('btnShiftMalamJam');
+  if (p) p.textContent = `${SHIFT_JAM.Pagi.mulai} - ${SHIFT_JAM.Pagi.selesai}`;
+  if (m) m.textContent = `${SHIFT_JAM.Malam.mulai} - ${SHIFT_JAM.Malam.selesai}`;
+  const ps = document.getElementById('profShift');
+  if (ps && ps.options.length >= 2) {
+    ps.options[0].textContent = `Pagi (${SHIFT_JAM.Pagi.mulai} - ${SHIFT_JAM.Pagi.selesai})`;
+    ps.options[1].textContent = `Malam (${SHIFT_JAM.Malam.mulai} - ${SHIFT_JAM.Malam.selesai})`;
+  }
+}
+
+async function syncPublicPolicyConfig() {
+  try {
+    const res = await API.settings.getPublicPolicy();
+    const cfg = res?.data;
+    if (!cfg) return;
+    window.APP_POLICY = cfg;
+    window.MAX_PHOTOS_PER_REPORT = Number(cfg.max_photos_per_report) || 6;
+    window.GPS_MANDATORY = cfg.gps_mandatory !== false;
+    window.FOTO_MANDATORY = cfg.foto_mandatory !== false;
+
+    const lblFoto = document.getElementById('lblFotoWajib');
+    if (lblFoto) {
+      lblFoto.textContent = window.FOTO_MANDATORY ? '* WAJIB' : '(OPSIONAL)';
+      lblFoto.className = window.FOTO_MANDATORY ? 'text-red-600' : 'text-slate-500';
+    }
+
+    if (cfg.checklist_items) {
+      if (Array.isArray(cfg.checklist_items.koridor) && cfg.checklist_items.koridor.length) {
+        ['Koridor I', 'Koridor II', 'Koridor III A', 'Koridor III B', 'Koridor IV'].forEach(k => {
+          ITEMS_DEFAULT[k] = cfg.checklist_items.koridor.slice();
+        });
+      }
+      if (Array.isArray(cfg.checklist_items.kantor) && cfg.checklist_items.kantor.length) {
+        ITEMS_DEFAULT['Kantor Pusat'] = cfg.checklist_items.kantor.slice();
+      }
+    }
+
+    if (!localStorage.getItem('tb_shiftJamCustom')) {
+      SHIFT_JAM = {
+        Pagi: { mulai: cfg.shift_pagi_mulai || '07:00', selesai: cfg.shift_pagi_selesai || '19:00' },
+        Malam: { mulai: cfg.shift_malam_mulai || '19:00', selesai: cfg.shift_malam_selesai || '07:00' },
+      };
+      simpanShiftJam(false);
+    }
+    updateShiftButtonLabels();
+    updateShiftUI();
+    renderCekItems();
+  } catch {}
 }
 
 function jamShiftText(s) {
@@ -86,7 +140,8 @@ function simpanShiftEdit() {
   const m = document.getElementById('shiftMulai').value || '07:00';
   const sl = document.getElementById('shiftSelesai').value || '19:00';
   SHIFT_JAM[shift] = { mulai: m, selesai: sl };
-  simpanShiftJam();
+  simpanShiftJam(true);
+  updateShiftButtonLabels();
   updateShiftUI();
   showToast(`Jam Shift ${shift} disimpan: ${m} - ${sl}`, 'ok');
 }
@@ -96,7 +151,6 @@ function showPage(p) {
   const target = document.getElementById('page-' + p);
   if (target) target.classList.add('active');
 
-  // Update active styling across Mobile Bottom Nav, Tablet Nav & Laptop Sidebar Nav
   document.querySelectorAll('.navBtn').forEach(b => {
     const on = b.dataset.nav === p;
     const inSidebar = !!b.closest('aside');
@@ -122,9 +176,11 @@ function showPage(p) {
 
   if (p === 'home') renderHome();
   if (p === 'form') renderForm();
+  if (p === 'cuti' && window.initCutiForm) window.initCutiForm();
   if (p === 'laporan') renderLaporan();
   if (p === 'riwayat') renderRiwayat();
   if (p === 'rekap') renderRekap();
+  if (p === 'profil') renderProfilPage();
 }
 
 function bukaMenu(p) {
@@ -141,9 +197,7 @@ function pilihKoridor(k) {
   setTxt('sideKoridor', koridorAktif);
 
   const box = document.getElementById('koridorLockBox');
-  if (box) {
-    box.className = `rounded-2xl p-4 text-white flex items-center gap-3 shadow-md ${WARNA_KORIDOR[koridorAktif] || 'bg-blue-700'}`;
-  }
+  if (box) box.className = `rounded-2xl p-4 text-white flex items-center gap-3 shadow-md ${WARNA_KORIDOR[koridorAktif] || 'bg-blue-700'}`;
 
   selectedItems = new Set(getDefaultCek());
   window.selectedItems = selectedItems;
@@ -172,15 +226,14 @@ function renderForm() {
 function renderCekItems() {
   const box = document.getElementById('listCekItem');
   if (!box) return;
-
   const list = ITEMS_DEFAULT[koridorAktif] || ITEMS_DEFAULT['Koridor I'];
   box.innerHTML = '';
 
   list.forEach(it => {
     const wrap = document.createElement('div');
     const isChecked = selectedItems.has(it);
-    wrap.className = `cekItem border-2 rounded-xl py-2.5 px-3 text-xs font-bold text-left cursor-pointer transition select-none ${isChecked ? 'on bg-blue-700 text-white border-blue-700' : 'bg-white border-slate-300 text-slate-800 hover:border-blue-400'}`;
-    wrap.innerHTML = `<span>${isChecked ? '✅ ' : '⚪ '}${it}</span>`;
+    wrap.className = `cekItem border-2 rounded-xl py-2.5 px-3 text-xs font-bold text-left cursor-pointer transition select-none flex items-center gap-2 ${isChecked ? 'on bg-blue-700 text-white border-blue-700' : 'bg-white border-slate-300 text-slate-800 hover:border-blue-400'}`;
+    wrap.innerHTML = `<span class="w-4 h-4 rounded flex items-center justify-center text-[10px] font-extrabold border shrink-0 ${isChecked ? 'bg-white text-blue-700 border-white' : 'bg-slate-50 text-slate-400 border-slate-300'}">${isChecked ? '✓' : '+'}</span><span class="truncate">${escapeHtml(it)}</span>`;
     wrap.onclick = () => {
       if (selectedItems.has(it)) selectedItems.delete(it);
       else selectedItems.add(it);
@@ -193,17 +246,12 @@ function renderCekItems() {
 function tambahItemManual() {
   const inp = document.getElementById('inItemBaru');
   const val = inp ? inp.value.trim() : '';
-  if (!val) {
-    showToast('Ketik item cek baru terlebih dahulu!', 'warn');
-    return;
-  }
+  if (!val) { showToast('Ketik item cek baru terlebih dahulu!', 'warn'); return; }
   selectedItems.add(val);
-  if (!ITEMS_DEFAULT[koridorAktif].includes(val)) {
-    ITEMS_DEFAULT[koridorAktif].push(val);
-  }
+  if (!ITEMS_DEFAULT[koridorAktif].includes(val)) ITEMS_DEFAULT[koridorAktif].push(val);
   inp.value = '';
   renderCekItems();
-  showToast(`Item "${val}" ditambahkan & diceklis ✅`, 'ok');
+  showToast(`Item "${val}" ditambahkan & diceklis`, 'ok');
 }
 
 function isiTitik(v) {
@@ -221,12 +269,8 @@ function setStatus(s) {
   window.statusLaporan = s;
   const btnAman = document.getElementById('btnAman');
   const btnTemuan = document.getElementById('btnTemuan');
-  if (btnAman) {
-    btnAman.className = `py-3 rounded-xl font-extrabold border-2 text-sm transition ${s === 'aman' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-700 border-slate-300'}`;
-  }
-  if (btnTemuan) {
-    btnTemuan.className = `py-3 rounded-xl font-extrabold border-2 text-sm transition ${s === 'temuan' ? 'bg-red-600 text-white border-red-600' : 'bg-white text-slate-700 border-slate-300'}`;
-  }
+  if (btnAman) btnAman.className = `py-3 rounded-xl font-extrabold border-2 text-sm transition ${s === 'aman' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-700 border-slate-300'}`;
+  if (btnTemuan) btnTemuan.className = `py-3 rounded-xl font-extrabold border-2 text-sm transition ${s === 'temuan' ? 'bg-red-600 text-white border-red-600' : 'bg-white text-slate-700 border-slate-300'}`;
 }
 
 function setKondisi(k) {
@@ -234,12 +278,8 @@ function setKondisi(k) {
   window.kondisi = k;
   const kondBaik = document.getElementById('kondBaik');
   const kondRusak = document.getElementById('kondRusak');
-  if (kondBaik) {
-    kondBaik.className = `py-2.5 rounded-xl text-xs font-extrabold border-2 ${k === 'Baik' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-700 border-slate-300'}`;
-  }
-  if (kondRusak) {
-    kondRusak.className = `py-2.5 rounded-xl text-xs font-extrabold border-2 ${k === 'Rusak' ? 'bg-red-600 text-white border-red-600' : 'bg-white text-slate-700 border-slate-300'}`;
-  }
+  if (kondBaik) kondBaik.className = `py-2.5 rounded-xl text-xs font-extrabold border-2 ${k === 'Baik' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-700 border-slate-300'}`;
+  if (kondRusak) kondRusak.className = `py-2.5 rounded-xl text-xs font-extrabold border-2 ${k === 'Rusak' ? 'bg-red-600 text-white border-red-600' : 'bg-white text-slate-700 border-slate-300'}`;
 }
 
 function setPrioritas(p, btn) {
@@ -275,20 +315,178 @@ async function renderHome() {
 
     document.getElementById('progressText').textContent = `${total} laporan patroli masuk hari ini`;
     document.getElementById('progressSub').textContent = total
-      ? (temuan ? `⚠️ Ada ${temuan} temuan lapangan hari ini. Harap pantau segera.` : '🎉 Semua area terpantau aman terkendali.')
-      : 'Belum ada pengecekan hari ini. Pilih koridor di bawah untuk mulai patroli.';
+      ? (temuan ? `Terdapat ${temuan} temuan lapangan hari ini. Segera lakukan koordinasi dan tindak lanjut.` : 'Seluruh koridor terpantau aman dan kondusif.')
+      : 'Belum ada laporan hari ini. Pilih koridor di bawah untuk memulai patroli.';
   } catch (err) {
     console.error('Gagal memuat stats:', err);
   }
 }
 
-function bukaProfilModal() {
-  const user = API.getUser() || {};
-  document.getElementById('profilNama').textContent = user.nama_lengkap || '-';
-  document.getElementById('profilUsername').textContent = user.username || '-';
-  document.getElementById('profilRole').textContent = user.role || 'security';
-  document.getElementById('profilKoridor').textContent = user.koridor_default || '-';
-  document.getElementById('modalProfil').classList.remove('hidden');
+// ============================================================
+// DEDICATED SECURITY PROFILE PAGE (#page-profil)
+// ============================================================
+async function renderProfilPage() {
+  let user = API.getUser() || {};
+  try {
+    const meRes = await API.auth.me();
+    // The token is the source of truth: always replace any stale cached identity.
+    if (meRes?.data) {
+      user = meRes.data;
+      API.setUser(user);
+    }
+  } catch {}
+
+  const nama = user.nama_lengkap || user.username || 'Petugas';
+  const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
+
+  // Keep sidebar & home identity synchronized with active user
+  setTxt('sideNamaPetugas', nama);
+  setTxt('sideAvatar', nama.charAt(0).toUpperCase());
+  setTxt('namaPetugas', nama);
+
+  // KTA Digital Display
+  setTxt('ktaNama', nama);
+  setTxt('ktaNoId', user.no_id_karyawan || `2156${String(user.id || 1).padStart(4, '0')}`);
+  setTxt('ktaDivisi', user.divisi || 'SECURITY');
+  setTxt('ktaJabatan', user.jabatan || user.role_label || 'Petugas Security');
+  setTxt('ktaKoridor', user.koridor_default || 'Koridor I');
+  setTxt('ktaShift', `Shift ${user.shift_default || 'Pagi'}`);
+  setTxt('ktaNoHp', user.no_hp || '-');
+  setTxt('ktaUsername', `@${user.username || '-'}`);
+
+  const avatarEl = document.getElementById('ktaAvatarImg');
+  const avatarText = document.getElementById('ktaAvatarInitial');
+  if (user.foto_profil && avatarEl && avatarText) {
+    avatarEl.src = user.foto_profil;
+    avatarEl.classList.remove('hidden');
+    avatarText.classList.add('hidden');
+  } else if (avatarEl && avatarText) {
+    avatarEl.classList.add('hidden');
+    avatarText.classList.remove('hidden');
+    avatarText.textContent = nama.charAt(0).toUpperCase();
+  }
+
+  // Ensure Jabatan select never renders empty for custom roles
+  const jabatanVal = user.jabatan || user.role_label || 'Petugas Security';
+  const selJabatan = document.getElementById('profJabatan');
+  if (selJabatan) {
+    const exists = Array.from(selJabatan.options).some(o => o.value === jabatanVal);
+    if (!exists && jabatanVal) {
+      const opt = document.createElement('option');
+      opt.value = jabatanVal;
+      opt.textContent = jabatanVal;
+      selJabatan.appendChild(opt);
+    }
+    selJabatan.value = jabatanVal;
+  }
+
+  // Ensure Koridor select includes user's assigned koridor
+  const korBase = (user.koridor_default || 'Koridor I').split(' (')[0];
+  const selKoridor = document.getElementById('profKoridor');
+  if (selKoridor) {
+    const korExists = Array.from(selKoridor.options).some(o => o.value === korBase);
+    if (!korExists && korBase) {
+      const opt = document.createElement('option');
+      opt.value = korBase;
+      opt.textContent = korBase;
+      selKoridor.appendChild(opt);
+    }
+    selKoridor.value = korBase;
+  }
+
+  // Fill remaining Edit Profile Form
+  setVal('profNama', nama);
+  setVal('profNoId', user.no_id_karyawan || `2156${String(user.id || 1).padStart(4, '0')}`);
+  setVal('profDivisi', user.divisi || 'SECURITY');
+  setVal('profNoHp', user.no_hp || '');
+  setVal('profShift', user.shift_default || 'Pagi');
+  setVal('profAlamat', user.alamat || '');
+
+  // Load Personal Monthly Stats & Pool Contact Info
+  const ym = new Date().toISOString().slice(0, 7);
+  try {
+    const [lapRes, cutiRes, polRes] = await Promise.all([
+      API.laporan.getAll({ user_id: user.id, limit: 200 }),
+      API.cuti.getRekapBulanan({ bulan: ym }),
+      API.settings.getPublicPolicy(),
+    ]);
+    const myReports = (lapRes?.data || []).filter(r => (r.waktu_patroli || r.created_at || '').startsWith(ym));
+    setTxt('profStatPatroli', myReports.length);
+    setTxt('profStatAman', myReports.filter(r => r.status === 'aman').length);
+    setTxt('profStatTemuan', myReports.filter(r => r.status === 'temuan').length);
+    setTxt('profStatCuti', cutiRes?.data?.disetujui ?? 0);
+
+    const cfg = polRes?.data;
+    if (cfg) {
+      setTxt('poolPhoneText', cfg.pool_phone || '081353297288');
+      setTxt('poolEmailText', cfg.hr_email || 'hrbanyumasraya@gmail.com');
+      setTxt('poolAddressText', cfg.pool_address || 'Jl. Sultan Agung No. 11 Karangklesem, Purwokerto');
+      const waLink = document.getElementById('poolWaLink');
+      if (waLink && cfg.pool_phone) {
+        const clean = cfg.pool_phone.replace(/^0/, '62').replace(/\D/g, '');
+        waLink.href = `https://wa.me/${clean}`;
+      }
+    }
+  } catch {}
+}
+
+function uploadFotoProfil(e) {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    const img = new Image();
+    img.onload = async () => {
+      const size = 240;
+      const c = document.createElement('canvas');
+      c.width = size;
+      c.height = size;
+      const minSide = Math.min(img.width, img.height);
+      const sx = (img.width - minSide) / 2;
+      const sy = (img.height - minSide) / 2;
+      c.getContext('2d').drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+      const dataUrl = c.toDataURL('image/jpeg', 0.78);
+      try {
+        await API.auth.updateProfile({ foto_profil: dataUrl });
+        showToast('Foto profil ID Card berhasil diperbarui!', 'ok');
+        renderProfilPage();
+      } catch (err) {
+        showToast(err.message || 'Gagal menyimpan foto profil.', 'err');
+      }
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+  e.target.value = '';
+}
+
+async function simpanProfilPetugas(e) {
+  e.preventDefault();
+  const payload = {
+    nama_lengkap: document.getElementById('profNama').value.trim(),
+    no_id_karyawan: document.getElementById('profNoId').value.trim(),
+    divisi: document.getElementById('profDivisi').value.trim() || 'SECURITY',
+    jabatan: document.getElementById('profJabatan').value.trim() || 'Petugas Security',
+    no_hp: document.getElementById('profNoHp').value.trim(),
+    koridor_default: document.getElementById('profKoridor').value,
+    shift_default: document.getElementById('profShift').value,
+    alamat: document.getElementById('profAlamat').value.trim(),
+  };
+  if (!payload.nama_lengkap || !payload.no_id_karyawan) {
+    showToast('Nama lengkap & No. ID Karyawan wajib diisi!', 'warn');
+    return;
+  }
+
+  try {
+    const res = await API.auth.updateProfile(payload);
+    if (res?.data) API.setUser(res.data);
+    showToast('Biodata profil berhasil disimpan!', 'ok');
+    renderProfilPage();
+    renderHome();
+  } catch (err) {
+    showToast(err.message || 'Gagal menyimpan biodata.', 'err');
+  }
 }
 
 async function simpanGantiPassword(e) {
@@ -303,22 +501,34 @@ async function simpanGantiPassword(e) {
   }
   try {
     await API.auth.changePassword(lama, baru);
-    showToast('Password berhasil diperbarui! ✅', 'ok');
-    document.getElementById('pwLama').value = '';
-    document.getElementById('pwBaru').value = '';
-    document.getElementById('pwKonfirm').value = '';
-    tutupModal('modalProfil');
+    showToast('Password berhasil diperbarui!', 'ok');
+    ['pwLama', 'pwBaru', 'pwKonfirm'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.value = '';
+      resetPasswordField(id);
+    });
   } catch (err) {
     showToast(err.message || 'Gagal mengganti password.', 'err');
   }
 }
 
+async function bukaKebijakanPrivasiProfil() {
+  try {
+    const res = await API.settings.getPublicPolicy();
+    const cfg = res?.data || {};
+    document.getElementById('profPrivacyTitle').textContent = cfg.privacy_policy_title || 'Kebijakan Privasi Trans Banyumas';
+    document.getElementById('profPrivacyText').textContent = cfg.privacy_policy_text || '';
+    document.getElementById('modalPrivacyProfil').classList.remove('hidden');
+  } catch {
+    showToast('Gagal memuat kebijakan privasi.', 'err');
+  }
+}
+
 async function handleLogout() {
-  const ya = await showConfirm('Keluar Sistem?', 'Apakah Anda yakin ingin keluar dari akun patroli ini?', '👋');
+  const ya = await showConfirm('Keluar Sistem?', 'Apakah Anda yakin ingin keluar dari akun patroli ini?', 'logout');
   if (ya) Auth.logout();
 }
 
-// Global bindings
 window.ITEMS_DEFAULT = ITEMS_DEFAULT;
 window.WARNA_KORIDOR = WARNA_KORIDOR;
 window.shift = shift;
@@ -342,21 +552,37 @@ window.setStatus = setStatus;
 window.setKondisi = setKondisi;
 window.setPrioritas = setPrioritas;
 window.renderHome = renderHome;
-window.bukaProfilModal = bukaProfilModal;
+window.renderProfilPage = renderProfilPage;
+window.uploadFotoProfil = uploadFotoProfil;
+window.simpanProfilPetugas = simpanProfilPetugas;
 window.simpanGantiPassword = simpanGantiPassword;
+window.bukaKebijakanPrivasiProfil = bukaKebijakanPrivasiProfil;
 window.handleLogout = handleLogout;
 
-// Initialize on load (Stay on Home screen so guard sees stats, shift & responsive area cards cleanly!)
-document.addEventListener('DOMContentLoaded', () => {
-  const user = Auth.checkAuth(['security', 'admin', 'super_admin']);
+document.addEventListener('DOMContentLoaded', async () => {
+  let user = Auth.checkAuth();
   if (!user) return;
+
+  // Roles configured for the admin panel must never land on the field dashboard.
+  if (Auth.isAdminPanelUser(user)) {
+    window.location.href = Auth.getRedirectUrl('admin.html');
+    return;
+  }
+
+  // Trust the token-bound profile, never a stale cached identity from another login.
+  try {
+    const me = await API.auth.me();
+    if (me?.data) { user = me.data; API.setUser(user); }
+  } catch { }
 
   const n = new Date();
   const ym = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}`;
   const fBulan = document.getElementById('filterBulan');
   const fRekap = document.getElementById('filterBulanRekap');
+  const fRiwayat = document.getElementById('riwayatFilterBulan');
   if (fBulan) fBulan.value = ym;
   if (fRekap) fRekap.value = ym;
+  if (fRiwayat) fRiwayat.value = ym;
 
   if (user.koridor_default) {
     koridorAktif = user.koridor_default.split(' (')[0];
@@ -374,6 +600,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   selectedItems = new Set(getDefaultCek());
   window.selectedItems = selectedItems;
+  await syncPublicPolicyConfig();
   renderCekItems();
   showPage('home');
 });

@@ -1,57 +1,84 @@
 /**
- * Database Seeder
- * Populates initial accounts: Super Admin and sample Security Officers
+ * Database Seeder (Production Mode)
+ * Seeds ONLY the primary Super Administrator account so all Admin & Security roles
+ * are provisioned clean from Super Admin Console.
  */
 const { hashPassword } = require('../utils/hash');
 
+const SUPER_ADMIN_DEFAULTS = {
+  username: 'superadmin',
+  nama_lengkap: 'Super Administrator Trans Banyumas',
+  no_id_karyawan: '21560001',
+  divisi: 'IT / ADMINISTRATOR',
+  jabatan: 'Super Administrator',
+  no_hp: '081353297288',
+  koridor_default: 'Kantor Pusat',
+  shift_default: 'Pagi',
+};
+
 function runSeed(dbInstance) {
   const db = dbInstance || require('../config/database');
-  console.log('[Seed] Memulai seeding database...');
+  console.log('[Seed] Checking initial Super Admin account...');
 
-  const usersCount = db.prepare('SELECT COUNT(*) as count FROM users').get().count;
+  const existing = db.prepare("SELECT * FROM users WHERE role = 'super_admin' ORDER BY id LIMIT 1").get();
 
-  if (usersCount > 0) {
-    console.log('[Seed] Database sudah memiliki data user. Lewati seeding awal.');
+  if (existing) {
+    // Repair legacy placeholder profile data (old seed used Security defaults).
+    const needsRepair =
+      existing.divisi === 'SECURITY' ||
+      existing.jabatan === 'Petugas Security' ||
+      !existing.no_id_karyawan ||
+      !existing.no_hp;
+
+    if (needsRepair) {
+      db.prepare(`
+        UPDATE users
+        SET divisi = ?,
+            jabatan = ?,
+            no_id_karyawan = COALESCE(NULLIF(no_id_karyawan, ''), ?),
+            no_hp = COALESCE(NULLIF(no_hp, ''), ?),
+            koridor_default = COALESCE(NULLIF(koridor_default, ''), ?),
+            shift_default = COALESCE(NULLIF(shift_default, ''), ?),
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+      `).run(
+        existing.divisi === 'SECURITY' ? SUPER_ADMIN_DEFAULTS.divisi : existing.divisi,
+        existing.jabatan === 'Petugas Security' ? SUPER_ADMIN_DEFAULTS.jabatan : existing.jabatan,
+        SUPER_ADMIN_DEFAULTS.no_id_karyawan,
+        SUPER_ADMIN_DEFAULTS.no_hp,
+        SUPER_ADMIN_DEFAULTS.koridor_default,
+        SUPER_ADMIN_DEFAULTS.shift_default,
+        existing.id
+      );
+      console.log('[Seed] Profil Super Admin diperbaiki (divisi/jabatan/identitas).');
+    } else {
+      console.log('[Seed] Akun Super Admin sudah tersedia.');
+    }
     return;
   }
 
   const insertUser = db.prepare(`
-    INSERT INTO users (username, password_hash, nama_lengkap, role, no_hp, koridor_default, is_active)
-    VALUES (?, ?, ?, ?, ?, ?, 1)
+    INSERT INTO users (
+      username, password_hash, nama_lengkap, role, no_id_karyawan, divisi, jabatan,
+      no_hp, koridor_default, shift_default, is_active
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
   `);
 
-  const insertAllUsers = db.transaction(() => {
-    // 1. Super Admin
-    const adminPass = hashPassword('Admin@TransBms2024');
-    insertUser.run('superadmin', adminPass, 'Super Administrator Trans Banyumas', 'super_admin', '081122334455', 'Kantor Pusat');
+  insertUser.run(
+    SUPER_ADMIN_DEFAULTS.username,
+    hashPassword('Admin@TransBms2024'),
+    SUPER_ADMIN_DEFAULTS.nama_lengkap,
+    'super_admin',
+    SUPER_ADMIN_DEFAULTS.no_id_karyawan,
+    SUPER_ADMIN_DEFAULTS.divisi,
+    SUPER_ADMIN_DEFAULTS.jabatan,
+    SUPER_ADMIN_DEFAULTS.no_hp,
+    SUPER_ADMIN_DEFAULTS.koridor_default,
+    SUPER_ADMIN_DEFAULTS.shift_default
+  );
 
-    // 2. Supervisor / Admin
-    const spvPass = hashPassword('Spv@TransBms2024');
-    insertUser.run('supervisor1', spvPass, 'Agus Setiawan (Koordinator Security)', 'admin', '081298765432', 'Kantor Pusat');
-
-    // 3. Security 1
-    const sec1Pass = hashPassword('Security@123');
-    insertUser.run('security1', sec1Pass, 'Bayu Prasetyo', 'security', '085712345678', 'Koridor I');
-
-    // 4. Security 2
-    const sec2Pass = hashPassword('Security@123');
-    insertUser.run('security2', sec2Pass, 'Adi Nugroho', 'security', '085887654321', 'Koridor II');
-
-    // 5. Security 3
-    const sec3Pass = hashPassword('Security@123');
-    insertUser.run('security3', sec3Pass, 'Rian Hidayat', 'security', '082134567890', 'Koridor III A');
-  });
-
-  insertAllUsers();
-
-  console.log('✅ Seeding berhasil!');
-  console.log('----------------------------------------------------');
-  console.log('Akun Super Admin: username="superadmin", password="Admin@TransBms2024"');
-  console.log('Akun Koordinator: username="supervisor1", password="Spv@TransBms2024"');
-  console.log('Akun Security 1:  username="security1",  password="Security@123"');
-  console.log('Akun Security 2:  username="security2",  password="Security@123"');
-  console.log('Akun Security 3:  username="security3",  password="Security@123"');
-  console.log('----------------------------------------------------');
+  console.log('✅ Seeding Production berhasil! Hanya akun Super Admin yang disiapkan.');
 }
 
 if (require.main === module) {

@@ -114,8 +114,9 @@ function previewGaleri(e) {
 }
 
 function tambahFoto(dataUrl, blob) {
-  if (fotoList.length >= 6) {
-    showToast('Maksimal 6 foto per laporan.', 'warn');
+  const maxFotos = window.MAX_PHOTOS_PER_REPORT || 6;
+  if (fotoList.length >= maxFotos) {
+    showToast(`Maksimal ${maxFotos} foto per laporan.`, 'warn');
     return;
   }
   fotoList.push(dataUrl);
@@ -204,7 +205,7 @@ function downloadFotoAktif() {
   a.href = lightboxList[lightboxIdx];
   a.download = `bukti-patroli-${lightboxIdx + 1}.jpg`;
   a.click();
-  showToast('Foto berhasil di-download 📥', 'ok');
+  showToast('Foto berhasil di-download', 'ok');
 }
 
 /**

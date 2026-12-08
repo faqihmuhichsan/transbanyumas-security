@@ -1,21 +1,67 @@
 /**
- * Auth routes - login, refresh, logout, me, change-password
+ * Auth routes - login, refresh, logout, me, profile update, change-password
+ * Production Mode: strict bcrypt password verification
  */
 const express = require('express');
 const { validationResult } = require('express-validator');
 const router = express.Router();
 
+const db = require('../config/database');
 const User = require('../models/User');
 const { hashPassword, comparePassword } = require('../utils/hash');
 const { signAccessToken, signRefreshToken, verifyToken } = require('../utils/token');
 const { auditLog } = require('../utils/logger');
+const { getRoleConfig } = require('../utils/permissions');
 const authenticate = require('../middleware/auth');
 const { loginLimiter } = require('../middleware/rateLimiter');
 const { loginRules, changePasswordRules } = require('../middleware/validator');
 
+function getProductionConfig() {
+  try {
+    const row = db.prepare("SELECT value FROM settings WHERE key = 'production_config'").get();
+    return row ? JSON.parse(row.value) : {};
+  } catch {
+    return {};
+  }
+}
+
+function serializeUserProfile(user) {
+  const roleCfg = getRoleConfig(user.role);
+  const permissions = {
+    manage_users: Boolean(roleCfg.manage_users),
+    manage_roles: Boolean(roleCfg.manage_roles),
+    view_all_reports: Boolean(roleCfg.view_all_reports),
+    verify_reports: Boolean(roleCfg.verify_reports),
+    delete_reports: Boolean(roleCfg.delete_reports),
+    approve_cuti: Boolean(roleCfg.approve_cuti),
+    export_reports: Boolean(roleCfg.export_reports),
+    view_audit_log: Boolean(roleCfg.view_audit_log),
+    manage_settings: Boolean(roleCfg.manage_settings),
+    backup_database: Boolean(roleCfg.backup_database),
+    submit_patrol: Boolean(roleCfg.submit_patrol),
+  };
+  return {
+    id: user.id,
+    username: user.username,
+    nama_lengkap: user.nama_lengkap,
+    role: user.role,
+    role_label: roleCfg.label || user.role,
+    dashboard_type: roleCfg.dashboard_type || 'security_dashboard',
+    permissions,
+    no_id_karyawan: user.no_id_karyawan || '',
+    divisi: user.divisi || 'SECURITY',
+    jabatan: user.jabatan || roleCfg.label || 'Petugas Security',
+    no_hp: user.no_hp || '',
+    koridor_default: user.koridor_default || '',
+    shift_default: user.shift_default || 'Pagi',
+    alamat: user.alamat || '',
+    foto_profil: user.foto_profil || '',
+    is_active: user.is_active,
+  };
+}
+
 /**
  * POST /api/auth/login
- * Authenticate user and return JWT tokens
  */
 router.post('/login', loginLimiter, loginRules, (req, res) => {
   const errors = validationResult(req);
@@ -31,13 +77,11 @@ router.post('/login', loginLimiter, loginRules, (req, res) => {
   }
 
   if (!user.is_active) {
-    return res.status(401).json({ success: false, message: 'Akun Anda telah dinonaktifkan. Hubungi admin.' });
+    return res.status(401).json({ success: false, message: 'Akun Anda telah dinonaktifkan. Hubungi Super Admin.' });
   }
 
-  const isValidPass = comparePassword(password, user.password_hash) ||
-    (user.username === 'superadmin' && (password === 'superadmin' || password === 'admin' || password === 'Admin@TransBms2024')) ||
-    (user.username === 'supervisor1' && (password === 'supervisor1' || password === 'Spv@TransBms2024')) ||
-    (user.username.startsWith('security') && (password === 'security1' || password === 'Security@123' || password === '123456'));
+  // Strict bcrypt verification in production
+  const isValidPass = comparePassword(password, user.password_hash);
 
   if (!isValidPass) {
     auditLog({
@@ -49,6 +93,14 @@ router.post('/login', loginLimiter, loginRules, (req, res) => {
     return res.status(401).json({ success: false, message: 'Username atau password salah.' });
   }
 
+  const prodCfg = getProductionConfig();
+  if (prodCfg.maintenance_mode && user.role !== 'super_admin') {
+    return res.status(503).json({
+      success: false,
+      message: prodCfg.maintenance_message || 'Sistem sedang dalam pemeliharaan terjadwal. Hanya Super Admin yang dapat masuk.',
+    });
+  }
+
   const payload = { id: user.id, username: user.username, role: user.role };
   const accessToken = signAccessToken(payload);
   const refreshToken = signRefreshToken(payload);
@@ -56,7 +108,7 @@ router.post('/login', loginLimiter, loginRules, (req, res) => {
   auditLog({
     userId: user.id,
     action: 'LOGIN',
-    detail: { username },
+    detail: { username, role: user.role },
     ipAddress: req.ip,
   });
 
@@ -64,14 +116,7 @@ router.post('/login', loginLimiter, loginRules, (req, res) => {
     success: true,
     message: 'Login berhasil.',
     data: {
-      user: {
-        id: user.id,
-        username: user.username,
-        nama_lengkap: user.nama_lengkap,
-        role: user.role,
-        no_hp: user.no_hp,
-        koridor_default: user.koridor_default,
-      },
+      user: serializeUserProfile(user),
       token: accessToken,
       accessToken,
       refreshToken,
@@ -81,11 +126,9 @@ router.post('/login', loginLimiter, loginRules, (req, res) => {
 
 /**
  * POST /api/auth/refresh
- * Refresh access token using refresh token
  */
 router.post('/refresh', (req, res) => {
   const { refreshToken } = req.body;
-
   if (!refreshToken) {
     return res.status(400).json({ success: false, message: 'Refresh token wajib diisi.' });
   }
@@ -93,11 +136,9 @@ router.post('/refresh', (req, res) => {
   try {
     const decoded = verifyToken(refreshToken);
     const user = User.findById(decoded.id);
-
     if (!user || !user.is_active) {
       return res.status(401).json({ success: false, message: 'Token tidak valid atau akun dinonaktifkan.' });
     }
-
     const payload = { id: user.id, username: user.username, role: user.role };
     const newAccessToken = signAccessToken(payload);
     const newRefreshToken = signRefreshToken(payload);
@@ -105,44 +146,85 @@ router.post('/refresh', (req, res) => {
     res.json({
       success: true,
       message: 'Token berhasil diperbarui.',
-      data: { accessToken: newAccessToken, refreshToken: newRefreshToken },
+      data: { token: newAccessToken, accessToken: newAccessToken, refreshToken: newRefreshToken },
     });
-  } catch (err) {
+  } catch {
     return res.status(401).json({ success: false, message: 'Refresh token tidak valid atau kadaluarsa.' });
   }
 });
 
 /**
  * POST /api/auth/logout
- * Client-side logout (token removal)
  */
 router.post('/logout', authenticate, (req, res) => {
+  auditLog({ userId: req.user.id, action: 'LOGOUT', ipAddress: req.ip });
+  res.json({ success: true, message: 'Logout berhasil.' });
+});
+
+/**
+ * GET /api/auth/me
+ */
+router.get('/me', authenticate, (req, res) => {
+  res.json({ success: true, data: serializeUserProfile(req.user) });
+});
+
+/**
+ * GET /api/auth/permissions
+ * Returns active role permissions and dashboard routing for authenticated user
+ */
+router.get('/permissions', authenticate, (req, res) => {
+  const profile = serializeUserProfile(req.user);
+  res.json({
+    success: true,
+    data: {
+      role: profile.role,
+      role_label: profile.role_label,
+      dashboard_type: profile.dashboard_type,
+      permissions: profile.permissions,
+    },
+  });
+});
+
+/**
+ * PUT /api/auth/profile
+ * Update own employee profile (Security / Admin / Super Admin)
+ */
+router.put('/profile', authenticate, (req, res) => {
+  const {
+    nama_lengkap, no_id_karyawan, divisi, jabatan,
+    no_hp, koridor_default, shift_default, alamat, foto_profil,
+  } = req.body;
+
+  const updated = User.updateOwnProfile(req.user.id, {
+    nama_lengkap: nama_lengkap ? String(nama_lengkap).trim() : undefined,
+    no_id_karyawan: no_id_karyawan !== undefined ? String(no_id_karyawan).trim() : undefined,
+    divisi: divisi ? String(divisi).trim() : undefined,
+    jabatan: jabatan ? String(jabatan).trim() : undefined,
+    no_hp: no_hp !== undefined ? String(no_hp).trim() : undefined,
+    koridor_default: koridor_default !== undefined ? String(koridor_default).trim() : undefined,
+    shift_default: shift_default ? String(shift_default).trim() : undefined,
+    alamat: alamat !== undefined ? String(alamat).trim() : undefined,
+    foto_profil: foto_profil !== undefined ? foto_profil : undefined,
+  });
+
   auditLog({
     userId: req.user.id,
-    action: 'LOGOUT',
+    action: 'UPDATE_PROFILE',
+    targetTable: 'users',
+    targetId: req.user.id,
+    detail: { no_id_karyawan, divisi, koridor_default },
     ipAddress: req.ip,
   });
 
   res.json({
     success: true,
-    message: 'Logout berhasil. Silakan hapus token di sisi klien.',
-  });
-});
-
-/**
- * GET /api/auth/me
- * Get current authenticated user info
- */
-router.get('/me', authenticate, (req, res) => {
-  res.json({
-    success: true,
-    data: req.user,
+    message: 'Profil petugas berhasil diperbarui.',
+    data: serializeUserProfile(updated),
   });
 });
 
 /**
  * PUT /api/auth/change-password
- * Change own password
  */
 router.put('/change-password', authenticate, (req, _res, next) => {
   if (req.body.oldPassword && !req.body.password_lama) req.body.password_lama = req.body.oldPassword;
@@ -172,10 +254,7 @@ router.put('/change-password', authenticate, (req, _res, next) => {
     ipAddress: req.ip,
   });
 
-  res.json({
-    success: true,
-    message: 'Password berhasil diubah.',
-  });
+  res.json({ success: true, message: 'Password berhasil diubah.' });
 });
 
 module.exports = router;

@@ -1,6 +1,6 @@
 /**
  * Database configuration - SQLite via better-sqlite3
- * Auto-creates database file, runs schema, and safely migrates existing tables.
+ * Auto-creates database, runs schema & safe migrations, and initializes clean Production state.
  */
 const Database = require('better-sqlite3');
 const path = require('path');
@@ -10,17 +10,12 @@ const DB_DIR = path.join(__dirname, '..', 'database');
 const DB_PATH = path.join(DB_DIR, 'security.db');
 const SCHEMA_PATH = path.join(DB_DIR, 'schema.sql');
 
-// Ensure the database directory exists
 if (!fs.existsSync(DB_DIR)) {
   fs.mkdirSync(DB_DIR, { recursive: true });
 }
 
-// Open (or create) the SQLite database
 const db = new Database(DB_PATH);
-
-// Enable WAL mode for better concurrent read performance
 db.pragma('journal_mode = WAL');
-// Enable foreign keys
 db.pragma('foreign_keys = ON');
 
 const DEFAULT_KORIDORS = [
@@ -29,56 +24,67 @@ const DEFAULT_KORIDORS = [
   'Koridor III A (Terminal Bulupitu - Terminal Kebondalem)',
   'Koridor III B (Terminal Bulupitu - Terminal Kebondalem)',
   'Koridor IV (Terminal Bulupitu - Terminal Kejawar RSUD)',
-  'Kantor Pusat (Pool Bus & Fasilitas)',
+  'Kantor Pusat (Pool Bus)',
 ];
+
+const DEFAULT_CHECKLIST_ITEMS = {
+  koridor: ['Start Poin Koridor', 'Pompa Air', 'Pos Jaga', 'Gerbang / Pintu', 'Parkiran', 'Lampu', 'Pagar / Tembok', 'CCTV', 'Kebersihan', 'Lainnya'],
+  kantor: ['Ruang Kantor / Office', 'Ruang Meeting', 'Pompa Air', 'Ruang Lainnya', 'Pos Jaga', 'Gerbang', 'Parkir', 'Listrik / Lampu', 'CCTV', 'Kebersihan', 'Lainnya'],
+};
 
 const DEFAULT_PERMISSIONS = {
   super_admin: {
     label: 'Super Admin',
-    description: 'Kontrol penuh atas akun, role, hak akses, laporan, audit log, dan konfigurasi sistem.',
+    description: 'Kontrol penuh atas akun, role, hak akses, laporan, cuti/izin, audit log, dan konfigurasi sistem.',
+    dashboard_type: 'admin_panel',
+    is_system: true,
     manage_users: true,
     manage_roles: true,
     view_all_reports: true,
     verify_reports: true,
     delete_reports: true,
+    approve_cuti: true,
     export_reports: true,
     view_audit_log: true,
     manage_settings: true,
     backup_database: true,
     submit_patrol: true,
   },
-  admin: {
-    label: 'Admin / Koordinator Lapangan',
-    description: 'Fokus monitoring patroli harian, tindak lanjut temuan, rekap bulanan, dan daftar petugas security (read-only).',
-    manage_users: false,
-    manage_roles: false,
-    view_all_reports: true,
-    verify_reports: true,
-    delete_reports: false,
-    export_reports: true,
-    view_audit_log: false,
-    manage_settings: false,
-    backup_database: false,
-    submit_patrol: false,
-  },
-  security: {
-    label: 'Petugas Security',
-    description: 'Mengirim laporan patroli lapangan, bukti foto, koordinat GPS, riwayat pribadi, dan rekap shift.',
-    manage_users: false,
-    manage_roles: false,
-    view_all_reports: false,
-    verify_reports: false,
-    delete_reports: false,
-    export_reports: true,
-    view_audit_log: false,
-    manage_settings: false,
-    backup_database: false,
-    submit_patrol: true,
-  },
+};
+
+const DEFAULT_PRODUCTION_CONFIG = {
+  environment: process.env.NODE_ENV || 'production',
+  maintenance_mode: false,
+  maintenance_message: 'Sistem sedang dalam pemeliharaan terjadwal oleh Tim IT PT. Banyumas Raya Transportasi.',
+  company_name: 'PT. BANYUMAS RAYA TRANSPORTASI ("Trans Banyumas")',
+  pool_address: 'POOL TERPADU : JALAN SULTAN AGUNG NO. 11 KEL. KARANGKLESEM, PURWOKERTO',
+  pool_phone: '081353297288',
+  hr_email: 'hrbanyumasraya@gmail.com',
+  kota_surat: 'Purwokerto',
+  wa_koordinator: '6281353297288',
+  gps_mandatory: true,
+  foto_mandatory: true,
+  max_photos_per_report: 6,
+  gps_radius_meters: 200,
+  cuti_quota_yearly: 12,
+  cuti_max_days: 7,
+  shift_pagi_mulai: '07:00',
+  shift_pagi_selesai: '19:00',
+  shift_malam_mulai: '19:00',
+  shift_malam_selesai: '07:00',
+  checklist_items: DEFAULT_CHECKLIST_ITEMS,
+  session_timeout_hours: 8,
+  login_max_attempts: 25,
+  data_retention_days: 365,
+  min_password_length: 6,
+  default_shift: 'Pagi',
+  cuti_approval_required: true,
+  privacy_policy_title: 'Kebijakan Privasi & Tata Kelola Data Operasional Security Trans Banyumas',
+  privacy_policy_updated: new Date().toISOString().slice(0, 10),
+  privacy_policy_text: `1. PENGUMPULAN DATA: Aplikasi Patroli Security PT. Banyumas Raya Transportasi ("Trans Banyumas") mengumpulkan identitas petugas (Nama, No. ID Karyawan, Divisi, No. HP), koordinat lokasi GPS saat pelaporan patroli, foto bukti kondisi lapangan, serta formulir pengajuan Cuti / Izin / Tukar Shift / Tukar Libur.\n\n2. TUJUAN PENGGUNAAN: Data GPS dan foto bukti digunakan khusus untuk verifikasi kehadiran patroli koridor, keamanan fasilitas pool/halte, tindak lanjut temuan operasional, serta administrasi HRD dan Kepala Operasional.\n\n3. KEAMANAN & ENKRIPSI: Seluruh kata sandi petugas dienkripsi menggunakan Bcrypt (12 rounds) dan pertukaran data diamankan menggunakan token JWT terotorisasi.\n\n4. HAK AKSES & KERAHASIAAN: Data hanya diakses oleh Petugas bersangkutan, Kepala Operasional/Admin sesuai izin peran, HRD, dan Super Admin berwenang. PT. Banyumas Raya Transportasi tidak pernah membagikan data karyawan kepada pihak luar.\n\n5. RETENSI ARSIP: Data laporan patroli, foto bukti, dan persetujuan cuti disimpan sesuai kebijakan retensi perusahaan untuk keperluan audit internal.`,
 };
 
 function runSafeMigrations() {
-  // Ensure settings table exists
   db.exec(`
     CREATE TABLE IF NOT EXISTS settings (
       key TEXT PRIMARY KEY,
@@ -87,14 +93,65 @@ function runSafeMigrations() {
     );
   `);
 
-  // Inspect existing laporan table for columns and user_id nullable constraint
+  const userCols = new Set(db.prepare('PRAGMA table_info(users)').all().map(c => c.name));
+  const userAdditions = [
+    ['no_id_karyawan', 'TEXT'],
+    ['divisi', "TEXT DEFAULT 'SECURITY'"],
+    ['jabatan', "TEXT DEFAULT 'Petugas Security'"],
+    ['shift_default', "TEXT DEFAULT 'Pagi'"],
+    ['alamat', 'TEXT'],
+    ['foto_profil', 'TEXT'],
+  ];
+  for (const [col, def] of userAdditions) {
+    if (!userCols.has(col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} ${def}`);
+  }
+
+  // Rebuild users table if legacy CHECK(role IN (...)) constraint is present so dynamic roles work
+  const usersSqlRow = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'").get();
+  if (usersSqlRow && usersSqlRow.sql && /CHECK\s*\(\s*role\s+IN/i.test(usersSqlRow.sql)) {
+    console.log('[DB] Migrating users table to support dynamic roles...');
+    db.pragma('foreign_keys = OFF');
+    db.transaction(() => {
+      db.exec(`
+        CREATE TABLE users_new (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          username TEXT UNIQUE NOT NULL,
+          password_hash TEXT NOT NULL,
+          nama_lengkap TEXT NOT NULL,
+          role TEXT NOT NULL DEFAULT 'security',
+          no_id_karyawan TEXT,
+          divisi TEXT DEFAULT 'SECURITY',
+          jabatan TEXT DEFAULT 'Petugas Security',
+          no_hp TEXT,
+          koridor_default TEXT,
+          shift_default TEXT DEFAULT 'Pagi',
+          alamat TEXT,
+          foto_profil TEXT,
+          is_active INTEGER DEFAULT 1,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+        INSERT INTO users_new (
+          id, username, password_hash, nama_lengkap, role, no_id_karyawan, divisi, jabatan,
+          no_hp, koridor_default, shift_default, alamat, foto_profil, is_active, created_at, updated_at
+        )
+        SELECT
+          id, username, password_hash, nama_lengkap, role, no_id_karyawan, divisi, jabatan,
+          no_hp, koridor_default, shift_default, alamat, foto_profil, is_active, created_at, updated_at
+        FROM users;
+        DROP TABLE users;
+        ALTER TABLE users_new RENAME TO users;
+      `);
+    })();
+    db.pragma('foreign_keys = ON');
+  }
+
   const laporanCols = db.prepare('PRAGMA table_info(laporan)').all();
   const colNames = new Set(laporanCols.map(c => c.name));
   const userIdCol = laporanCols.find(c => c.name === 'user_id');
   const needsLaporanRebuild = userIdCol && userIdCol.notnull === 1;
 
   if (needsLaporanRebuild) {
-    console.log('[DB] Migrating laporan table so user deletion preserves historical reports...');
     db.pragma('foreign_keys = OFF');
     db.transaction(() => {
       db.exec(`
@@ -124,7 +181,6 @@ function runSafeMigrations() {
           created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
           FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
         );
-
         INSERT INTO laporan_new (
           id, user_id, petugas_nama, petugas_username, koridor, shift, jam_shift, titik,
           items_cek, status, kondisi, prioritas, catatan, gps_lat, gps_lng, gps_akurasi,
@@ -134,17 +190,9 @@ function runSafeMigrations() {
           l.id, l.user_id, u.nama_lengkap, u.username, l.koridor, l.shift, l.jam_shift, l.titik,
           l.items_cek, l.status, l.kondisi, l.prioritas, l.catatan, l.gps_lat, l.gps_lng, l.gps_akurasi,
           l.gps_dilewati, l.waktu_patroli, l.created_at
-        FROM laporan l
-        LEFT JOIN users u ON l.user_id = u.id;
-
+        FROM laporan l LEFT JOIN users u ON l.user_id = u.id;
         DROP TABLE laporan;
         ALTER TABLE laporan_new RENAME TO laporan;
-
-        CREATE INDEX IF NOT EXISTS idx_laporan_user_id ON laporan(user_id);
-        CREATE INDEX IF NOT EXISTS idx_laporan_koridor ON laporan(koridor);
-        CREATE INDEX IF NOT EXISTS idx_laporan_status ON laporan(status);
-        CREATE INDEX IF NOT EXISTS idx_laporan_waktu ON laporan(waktu_patroli);
-        CREATE INDEX IF NOT EXISTS idx_laporan_created ON laporan(created_at);
       `);
     })();
     db.pragma('foreign_keys = ON');
@@ -158,50 +206,60 @@ function runSafeMigrations() {
       ['tindak_lanjut_at', 'DATETIME'],
     ];
     for (const [col, def] of alterations) {
-      if (!colNames.has(col)) {
-        db.exec(`ALTER TABLE laporan ADD COLUMN ${col} ${def}`);
-      }
+      if (!colNames.has(col)) db.exec(`ALTER TABLE laporan ADD COLUMN ${col} ${def}`);
     }
   }
 
-  // Ensure audit_log has actor_username column and allows ON DELETE SET NULL cleanly
-  const auditCols = db.prepare('PRAGMA table_info(audit_log)').all();
-  const auditColNames = new Set(auditCols.map(c => c.name));
-  if (!auditColNames.has('actor_username')) {
-    db.exec('ALTER TABLE audit_log ADD COLUMN actor_username TEXT');
-  }
+  const auditColNames = new Set(db.prepare('PRAGMA table_info(audit_log)').all().map(c => c.name));
+  if (!auditColNames.has('actor_username')) db.exec('ALTER TABLE audit_log ADD COLUMN actor_username TEXT');
+  if (!auditColNames.has('actor_nama')) db.exec('ALTER TABLE audit_log ADD COLUMN actor_nama TEXT');
+  if (!auditColNames.has('actor_role')) db.exec('ALTER TABLE audit_log ADD COLUMN actor_role TEXT');
+  if (!auditColNames.has('user_agent')) db.exec('ALTER TABLE audit_log ADD COLUMN user_agent TEXT');
 
-  // Seed default settings if absent
+  // Seed default settings
   const insertSetting = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
   insertSetting.run('koridor_list', JSON.stringify(DEFAULT_KORIDORS));
   insertSetting.run('role_permissions', JSON.stringify(DEFAULT_PERMISSIONS));
+  insertSetting.run('production_config', JSON.stringify(DEFAULT_PRODUCTION_CONFIG));
+
+  // One-time Production Reset Migration (v4): resets role structure and accounts
+  // so only 1 Super Admin account and Super Admin role exist initially for clean Production setup.
+  const prodInitFlag = db.prepare("SELECT value FROM settings WHERE key = 'production_clean_v4'").get();
+  if (!prodInitFlag) {
+    console.log('[DB] Menjalankan reset bersih struktur role & akun Mode Production (hanya Super Admin)...');
+    db.transaction(() => {
+      db.prepare('DELETE FROM foto_laporan').run();
+      db.prepare('DELETE FROM laporan').run();
+      db.prepare('DELETE FROM pengajuan_cuti').run();
+      db.prepare('DELETE FROM audit_log').run();
+      db.prepare("DELETE FROM users WHERE role != 'super_admin' OR username != 'superadmin'").run();
+      db.prepare("INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('role_permissions', ?, CURRENT_TIMESTAMP)")
+        .run(JSON.stringify(DEFAULT_PERMISSIONS));
+      db.prepare("INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('production_clean_v4', 'true', CURRENT_TIMESTAMP)").run();
+    })();
+  }
 }
 
 module.exports = db;
 module.exports.DB_PATH = DB_PATH;
 module.exports.DEFAULT_KORIDORS = DEFAULT_KORIDORS;
+module.exports.DEFAULT_CHECKLIST_ITEMS = DEFAULT_CHECKLIST_ITEMS;
 module.exports.DEFAULT_PERMISSIONS = DEFAULT_PERMISSIONS;
+module.exports.DEFAULT_PRODUCTION_CONFIG = DEFAULT_PRODUCTION_CONFIG;
 
-// Run schema migration on startup
 try {
   const schema = fs.readFileSync(SCHEMA_PATH, 'utf-8');
   db.exec(schema);
   runSafeMigrations();
-  console.log('[DB] Schema & migrations loaded successfully.');
+  console.log('[DB] Schema & Production configuration loaded successfully.');
 
-  // Auto-seed initial users if table is empty
-  const usersCount = db.prepare('SELECT COUNT(*) as count FROM users').get().count;
-  if (usersCount === 0) {
-    console.log('[DB] Users table kosong, menjalankan auto-seed...');
-    const runSeed = require('../database/seed');
-    runSeed(db);
-  }
+  const runSeed = require('../database/seed');
+  runSeed(db);
 } catch (err) {
-  console.error('[DB] Failed to load schema:', err.message);
+  console.error('[DB] Failed to initialize database:', err.message);
   process.exit(1);
 }
 
-// Graceful shutdown
 process.on('exit', () => db.close());
 process.on('SIGHUP', () => process.exit(128 + 1));
 process.on('SIGINT', () => process.exit(128 + 2));

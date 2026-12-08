@@ -1,41 +1,38 @@
 /**
- * Rate limiting middleware configurations
+ * Rate limiting middleware configurations (Production Ready)
  */
 const rateLimit = require('express-rate-limit');
 
-// General API rate limiter: 100 requests per 15 minutes
 const generalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 100,
+  max: 300,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
     success: false,
-    message: 'Terlalu banyak permintaan. Coba lagi dalam 15 menit.',
+    message: 'Terlalu banyak permintaan. Silakan coba lagi dalam beberapa menit.',
   },
 });
 
-// Login rate limiter: 60 attempts per 15 minutes in development
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 60,
+  max: parseInt(process.env.LOGIN_RATE_MAX, 10) || 25,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
     success: false,
-    message: 'Terlalu banyak percobaan login. Coba lagi dalam 15 menit.',
+    message: 'Terlalu banyak percobaan login. Silakan tunggu 15 menit.',
   },
 });
 
-// Upload rate limiter: 20 requests per 15 minutes
 const uploadLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 20,
+  max: 40,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
     success: false,
-    message: 'Terlalu banyak upload. Coba lagi dalam 15 menit.',
+    message: 'Terlalu banyak upload foto. Silakan coba lagi sebentar.',
   },
 });
 

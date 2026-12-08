@@ -2,6 +2,7 @@
  * Laporan (Patrol Report) model - CRUD, Tindak Lanjut, and Stats
  */
 const db = require('../config/database');
+const { getRolePermissionsMap } = require('../utils/permissions');
 
 const Laporan = {
   /**
@@ -189,7 +190,13 @@ const Laporan = {
     const total = db.prepare(`SELECT COUNT(*) as count FROM laporan l ${where}`).get(...params).count;
     const aman = db.prepare(`SELECT COUNT(*) as count FROM laporan l ${where} AND l.status = 'aman'`).get(...params).count;
     const temuan = db.prepare(`SELECT COUNT(*) as count FROM laporan l ${where} AND l.status = 'temuan'`).get(...params).count;
-    const securityAktif = db.prepare("SELECT COUNT(*) as count FROM users WHERE role = 'security' AND is_active = 1").get().count;
+    const roleMap = getRolePermissionsMap();
+    const fieldRoles = Object.entries(roleMap)
+      .filter(([, cfg]) => cfg.dashboard_type !== 'admin_panel')
+      .map(([k]) => k);
+    const securityAktif = fieldRoles.length
+      ? db.prepare(`SELECT COUNT(*) as count FROM users WHERE is_active = 1 AND role IN (${fieldRoles.map(() => '?').join(', ')})`).get(...fieldRoles).count
+      : 0;
 
     const byKoridor = db.prepare(`
       SELECT l.koridor, COUNT(*) as total,

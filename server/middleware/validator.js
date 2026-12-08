@@ -28,8 +28,9 @@ const createUserRules = [
     .notEmpty().withMessage('Nama lengkap wajib diisi.')
     .isLength({ min: 2, max: 100 }).withMessage('Nama lengkap harus 2-100 karakter.'),
   body('role')
-    .optional()
-    .isIn(['super_admin', 'admin', 'security']).withMessage('Role tidak valid.'),
+    .notEmpty().withMessage('Role wajib dipilih.')
+    .trim()
+    .matches(/^[a-z0-9_]{2,40}$/).withMessage('Kode role tidak valid.'),
   body('no_hp')
     .optional({ values: 'falsy' })
     .trim()
@@ -48,7 +49,11 @@ const updateUserRules = [
     .isLength({ min: 2, max: 100 }).withMessage('Nama lengkap harus 2-100 karakter.'),
   body('role')
     .optional()
-    .isIn(['super_admin', 'admin', 'security']).withMessage('Role tidak valid.'),
+    .trim()
+    .matches(/^[a-z0-9_]{2,40}$/).withMessage('Kode role tidak valid.'),
+  body('password')
+    .optional({ values: 'falsy' })
+    .isLength({ min: 6 }).withMessage('Password baru minimal 6 karakter.'),
   body('no_hp')
     .optional({ values: 'falsy' })
     .trim()

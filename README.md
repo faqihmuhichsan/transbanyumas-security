@@ -74,9 +74,11 @@ Buka browser: **http://localhost:3000**
 
 | Role | Username | Password | Keterangan |
 |------|----------|----------|------------|
-| Super Admin | `superadmin` | `Admin@TransBms2024` | Akun utama pengelola |
-| Security | `security1` | `Security@123` | Petugas: Bayu Prasetyo |
-| Security | `security2` | `Security@123` | Petugas: Adi Nugroho |
+| Super Admin | `superadmin` | `Admin@TransBms2024` | Satu-satunya akun awal Mode Production |
+
+Mode Production dimulai bersih: **hanya akun Super Admin** yang tersedia. Semua role
+(Admin Operasional, Petugas Security, Danru, dan lainnya) serta akun petugas dibuat ulang
+dari menu **Role & Hak Akses** lalu **Kelola User & Role** oleh Super Admin.
 
 > ⚠️ **PENTING:** Segera ganti password default setelah login pertama kali!
 

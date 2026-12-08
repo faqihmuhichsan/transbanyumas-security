@@ -17,6 +17,10 @@ const AdminState = {
     filteredUsers: [],
     reports: [],
     filteredReports: [],
+    cutis: [],
+    filteredCutis: [],
+    roles: [],
+    rolePresets: {},
     auditLogs: [],
     filteredAuditLogs: [],
     selectedReports: new Set(),
@@ -40,6 +44,16 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!checkAdminAuth()) return;
 
         AdminState.currentUser = typeof Auth !== 'undefined' ? Auth.getUser() : API.getUser();
+
+        // Trust the token-bound profile, never a stale cached identity from another login.
+        try {
+            const me = await API.auth.me();
+            if (me?.data) {
+                AdminState.currentUser = me.data;
+                API.setUser(me.data);
+            }
+        } catch { }
+
         AdminState.isSuperAdmin = AdminState.currentUser?.role === 'super_admin';
 
         setCurrentDate();
@@ -47,12 +61,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         applyRoleUI();
 
         const now = new Date();
+        const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
         const monthInput = document.getElementById('stats-month');
-        if (monthInput) {
-            monthInput.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-        }
+        if (monthInput) monthInput.value = ym;
+        const cutiMonthInput = document.getElementById('cuti-month-filter');
+        if (cutiMonthInput) cutiMonthInput.value = ym;
 
         await Promise.allSettled([loadRolePermissions(), loadKoridorList()]);
+        syncRoleDropdowns();
         applyRoleUI();
 
         navigateTo('dashboard');
@@ -64,7 +80,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
 function checkAdminAuth() {
     if (typeof Auth !== 'undefined' && typeof Auth.checkAuth === 'function') {
-        const user = Auth.checkAuth(['admin', 'super_admin']);
+        // Any role configured with dashboard_type = admin_panel may open this panel
+        const user = Auth.checkAuth('admin_panel');
         return !!user;
     }
     const token = localStorage.getItem('tb_token') || localStorage.getItem('token');
@@ -90,7 +107,7 @@ function setUserInfo() {
     if (!user) return;
     const displayName = user.nama_lengkap || user.nama || user.username || 'Admin';
     const initial = displayName.charAt(0).toUpperCase();
-    const roleName = user.role === 'super_admin' ? 'Super Admin' : 'Admin Operasional';
+    const roleName = user.role_label || (user.role === 'super_admin' ? 'Super Admin' : 'Admin Operasional');
 
     const setTxt = (id, v) => {
         const el = document.getElementById(id);
@@ -101,6 +118,101 @@ function setUserInfo() {
     setTxt('sidebar-username', displayName);
     setTxt('sidebar-role', roleName);
     setTxt('welcome-name', displayName);
+    setTxt('user-menu-name', displayName);
+    setTxt('user-menu-role', roleName);
+    applyAvatarPhotos(user);
+}
+
+/**
+ * Shows the uploaded profile photo in every avatar spot (or the initial letter as fallback)
+ */
+function applyAvatarPhotos(user) {
+    const foto = user?.foto_profil || '';
+    [['topbar-avatar-img', 'topbar-avatar'], ['sidebar-avatar-img', 'sidebar-avatar'], ['admin-prof-avatar-img', 'admin-prof-avatar']].forEach(([imgId, spanId]) => {
+        const img = document.getElementById(imgId);
+        const span = document.getElementById(spanId);
+        if (!img || !span) return;
+        if (foto) {
+            if (img.getAttribute('src') !== foto) img.src = foto;
+            img.classList.remove('hidden');
+            span.classList.add('hidden');
+        } else {
+            img.classList.add('hidden');
+            span.classList.remove('hidden');
+        }
+    });
+}
+
+// ============================================================
+// ACCOUNT MENU (top-right avatar)
+// ============================================================
+function toggleUserMenu(event) {
+    if (event) event.stopPropagation();
+    const menu = document.getElementById('user-menu');
+    if (menu) menu.classList.toggle('hidden');
+}
+
+function closeUserMenu() {
+    const menu = document.getElementById('user-menu');
+    if (menu) menu.classList.add('hidden');
+}
+
+document.addEventListener('click', (e) => {
+    const menu = document.getElementById('user-menu');
+    const btn = document.getElementById('topbar-avatar-btn');
+    if (!menu || menu.classList.contains('hidden')) return;
+    if (menu.contains(e.target) || (btn && btn.contains(e.target))) return;
+    closeUserMenu();
+});
+
+function resizeImageFile(file, maxSize = 480) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Gagal membaca file gambar.'));
+        reader.onload = () => {
+            const img = new Image();
+            img.onerror = () => reject(new Error('File gambar tidak valid.'));
+            img.onload = () => {
+                const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.max(1, Math.round(img.width * scale));
+                canvas.height = Math.max(1, Math.round(img.height * scale));
+                canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+                resolve(canvas.toDataURL('image/jpeg', 0.85));
+            };
+            img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+    });
+}
+
+async function uploadProfilePhoto(input) {
+    const file = input?.files?.[0];
+    if (input) input.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+        showToast('File harus berupa gambar (JPG/PNG).', 'warning');
+        return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+        showToast('Ukuran foto maksimal 8 MB.', 'warning');
+        return;
+    }
+
+    try {
+        const dataUrl = await resizeImageFile(file);
+        const res = await apiCall('PUT', '/api/auth/profile', { foto_profil: dataUrl });
+        if (res?.data) {
+            API.setUser(res.data);
+            AdminState.currentUser = res.data;
+            setUserInfo();
+            applyRoleUI();
+            applyAvatarPhotos(res.data);
+        }
+        showToast('Foto profil berhasil diperbarui.', 'success');
+    } catch (err) {
+        showToast(err?.message || 'Gagal memperbarui foto profil.', 'error');
+    }
 }
 
 /**
@@ -115,6 +227,14 @@ function applyRoleUI() {
         el.classList.toggle('hidden', !isSA);
     });
 
+    // Hide menus/actions that the current role is not allowed to use
+    const myPerms = perms[AdminState.currentUser?.role] || {};
+    document.querySelectorAll('[data-perm]').forEach(el => {
+        const perm = el.getAttribute('data-perm');
+        if (!perm) return;
+        el.classList.toggle('hidden', myPerms[perm] === false);
+    });
+
     // Update role badges & welcome banner color
     const sbBanner = document.getElementById('sidebar-access-banner');
     const sbBadge = document.getElementById('sidebar-role-badge');
@@ -124,27 +244,28 @@ function applyRoleUI() {
     const welcomeTag = document.getElementById('welcome-role-tag');
     const panelSub = document.getElementById('sidebar-panel-subtitle');
 
+    const roleLabel = (AdminState.currentUser?.role_label || (isSA ? 'Super Admin' : 'Admin Operasional')).toUpperCase();
     if (isSA) {
         if (panelSub) panelSub.textContent = 'Super Admin Console';
         if (sbBanner) sbBanner.className = 'rounded-xl p-2.5 bg-purple-950/80 border border-purple-700/70 text-xs';
-        if (sbBadge) { sbBadge.textContent = '👑 SUPER ADMIN'; sbBadge.className = 'font-extrabold text-purple-200 flex items-center gap-1.5'; }
-        if (sbDesc) sbDesc.textContent = 'Akses penuh: Kelola User/Role, Audit Log, Rekap & Sistem.';
+        if (sbBadge) { sbBadge.textContent = roleLabel; sbBadge.className = 'font-extrabold text-purple-200 tracking-wide'; }
+        if (sbDesc) sbDesc.textContent = 'Akses penuh: user, role, laporan, rekap & konfigurasi sistem.';
         if (topPill) {
-            topPill.textContent = '👑 Super Admin';
+            topPill.textContent = AdminState.currentUser?.role_label || 'Super Admin';
             topPill.className = 'hidden md:inline-flex items-center px-3 py-1 rounded-full text-xs font-extrabold border bg-purple-50 text-purple-800 border-purple-200';
         }
-        if (welcomeTag) welcomeTag.textContent = '👑 SUPER ADMIN • KONTROL PENUH SISTEM';
+        if (welcomeTag) welcomeTag.textContent = `${roleLabel} • KONTROL PENUH SISTEM`;
         if (welcomeBanner) welcomeBanner.className = 'bg-gradient-to-r from-[#2E1065] via-[#4C1D95] to-blue-800 rounded-2xl p-6 text-white mb-6 shadow-md';
     } else {
-        if (panelSub) panelSub.textContent = 'Admin Operasional';
+        if (panelSub) panelSub.textContent = AdminState.currentUser?.role_label || 'Admin Operasional';
         if (sbBanner) sbBanner.className = 'rounded-xl p-2.5 bg-teal-950/80 border border-teal-700/70 text-xs';
-        if (sbBadge) { sbBadge.textContent = '🛡️ ADMIN OPERASIONAL'; sbBadge.className = 'font-extrabold text-teal-200 flex items-center gap-1.5'; }
-        if (sbDesc) sbDesc.textContent = 'Monitoring laporan, bukti foto, GPS & daftar security.';
+        if (sbBadge) { sbBadge.textContent = roleLabel; sbBadge.className = 'font-extrabold text-teal-200 tracking-wide'; }
+        if (sbDesc) sbDesc.textContent = 'Monitoring laporan, bukti foto, GPS & daftar petugas.';
         if (topPill) {
-            topPill.textContent = '🛡️ Admin Operasional';
+            topPill.textContent = AdminState.currentUser?.role_label || 'Admin Operasional';
             topPill.className = 'hidden md:inline-flex items-center px-3 py-1 rounded-full text-xs font-extrabold border bg-teal-50 text-teal-800 border-teal-200';
         }
-        if (welcomeTag) welcomeTag.textContent = '🛡️ ADMIN OPERASIONAL • MONITORING LAPANGAN';
+        if (welcomeTag) welcomeTag.textContent = `${roleLabel} • MONITORING LAPANGAN`;
         if (welcomeBanner) welcomeBanner.className = 'bg-gradient-to-r from-[#0F294A] via-teal-800 to-teal-700 rounded-2xl p-6 text-white mb-6 shadow-md';
     }
 
@@ -157,15 +278,15 @@ function applyRoleUI() {
     const usersActionTh = document.getElementById('users-action-th');
 
     if (isSA) {
-        if (navUsersIcon) navUsersIcon.textContent = '👥';
+        if (navUsersIcon) navUsersIcon.textContent = '';
         if (navUsersLabel) navUsersLabel.textContent = 'Kelola User & Role';
         if (usersHeading) usersHeading.textContent = 'Kelola User & Role';
         if (usersSub) usersSub.textContent = 'Tambah, edit, reset password, nonaktifkan, atau hapus akun permanen';
         if (adminNotice) adminNotice.classList.add('hidden');
         if (usersActionTh) usersActionTh.textContent = 'Aksi';
     } else {
-        if (navUsersIcon) navUsersIcon.textContent = '👮';
-        if (navUsersLabel) navUsersLabel.textContent = 'Data Security (Read-Only)';
+        if (navUsersIcon) navUsersIcon.textContent = '';
+        if (navUsersLabel) navUsersLabel.textContent = 'Data Petugas (Read-Only)';
         if (usersHeading) usersHeading.textContent = 'Data Petugas Security';
         if (usersSub) usersSub.textContent = 'Daftar anggota security lapangan & kontak WhatsApp (hanya baca)';
         if (adminNotice) adminNotice.classList.remove('hidden');
@@ -174,7 +295,8 @@ function applyRoleUI() {
 
     // Export CSV visibility for admin depending on Super Admin's role matrix setting
     const exportBtn = document.getElementById('btn-export-csv');
-    if (exportBtn && !isSA && perms.admin && perms.admin.export_reports === false) {
+    const roleCfg = perms[AdminState.currentUser?.role] || {};
+    if (exportBtn && !isSA && roleCfg.export_reports === false) {
         exportBtn.classList.add('hidden');
     } else if (exportBtn) {
         exportBtn.classList.remove('hidden');
@@ -186,7 +308,7 @@ function applyRoleUI() {
 // ============================================================
 function navigateTo(page) {
     // Hard guard: prevent Admin from entering Super Admin-only pages
-    const superAdminOnlyPages = ['roles', 'audit', 'settings'];
+    const superAdminOnlyPages = ['roles', 'settings'];
     if (superAdminOnlyPages.includes(page) && !AdminState.isSuperAdmin) {
         showToast('Akses ditolak: Menu tersebut khusus Super Admin!', 'warning');
         page = 'dashboard';
@@ -221,9 +343,10 @@ function navigateTo(page) {
         users: AdminState.isSuperAdmin ? 'Kelola User & Role' : 'Data Petugas Security',
         roles: 'Matriks Hak Akses Role',
         reports: 'Semua Laporan & Bukti Patroli',
-        stats: 'Statistik & Rekap Bulanan',
-        audit: 'Audit Log Sistem',
-        settings: 'Pengaturan & Backup',
+        'cuti-admin': 'Pengajuan Cuti, Izin & Tukar Shift',
+        stats: 'Statistik & Rekapitulasi Bulanan',
+        settings: 'Pengaturan Sistem & Kebijakan Privasi',
+        profile: 'Profil Akun & Ubah Kata Sandi',
     };
     const titleEl = document.getElementById('page-title');
     if (titleEl) titleEl.textContent = titles[page] || 'Dashboard';
@@ -236,11 +359,15 @@ function loadPageData(page) {
     switch (page) {
         case 'dashboard': loadDashboard(); break;
         case 'users': loadUsers(); break;
-        case 'roles': loadRolePermissionsUI(); break;
+        case 'roles':
+            loadRoles();
+            loadRolePermissions().then(loadRolePermissionsUI);
+            break;
         case 'reports': loadReports(); break;
+        case 'cuti-admin': loadCutis(); break;
         case 'stats': loadStats(); break;
-        case 'audit': loadAuditLogs(); break;
         case 'settings': loadSettings(); break;
+        case 'profile': loadAdminProfile(); break;
     }
 }
 
@@ -272,14 +399,10 @@ function showToast(message, type = 'info', duration = 3200) {
         warn: 'bg-amber-600',
         info: 'bg-blue-600',
     };
-    const icons = {
-        success: '✅', ok: '✅', error: '❌', err: '❌', warning: '⚠️', warn: '⚠️', info: 'ℹ️',
-    };
-
     const toast = document.createElement('div');
     toast.className = `${colors[type] || colors.info} text-white px-4 py-3 rounded-xl shadow-lg flex items-center gap-3 toast-enter`;
     toast.innerHTML = `
-        <span class="text-lg">${icons[type] || icons.info}</span>
+        <span class="w-2 h-2 rounded-full bg-white/80 shrink-0"></span>
         <p class="text-sm font-semibold flex-1">${escapeHtml(message)}</p>
         <button onclick="this.parentElement.remove()" class="text-white/80 hover:text-white font-bold">✕</button>
     `;
@@ -339,7 +462,7 @@ async function loadKoridorList() {
         'Koridor III A (Terminal Bulupitu - Terminal Kebondalem)',
         'Koridor III B (Terminal Bulupitu - Terminal Kebondalem)',
         'Koridor IV (Terminal Bulupitu - Terminal Kejawar RSUD)',
-        'Kantor Pusat (Pool Bus & Fasilitas)',
+        'Kantor Pusat (Pool Bus)',
     ];
     try {
         const result = await apiCall('GET', '/api/settings/koridor');
@@ -380,36 +503,105 @@ async function loadRolePermissions() {
     } catch {
         AdminState.permissions = null;
     }
+    syncRoleDropdowns();
 }
+
+/**
+ * Role dropdowns follow the active role_permissions matrix (dynamic roles).
+ */
+function syncRoleDropdowns() {
+    const map = AdminState.permissions || {};
+    const entries = Object.entries(map);
+
+    const filter = document.getElementById('user-role-filter');
+    if (filter) {
+        filter.innerHTML = '<option value="">Semua Role</option>' +
+            entries.map(([key, cfg]) => `<option value="${escapeHtml(key)}">${escapeHtml(cfg.label || key)}</option>`).join('');
+    }
+
+    const select = document.getElementById('user-role');
+    if (select) {
+        const current = select.value;
+        select.innerHTML = '<option value="">Pilih Role</option>' +
+            entries.map(([key, cfg]) => `<option value="${escapeHtml(key)}">${escapeHtml(cfg.label || key)}</option>`).join('');
+        if (current) select.value = current;
+    }
+}
+
+/**
+ * Saran divisi otomatis mengikuti role yang dipilih (tetap bisa diketik manual).
+ */
+function suggestedDivisiForRole(roleKey) {
+    const key = String(roleKey || '').toLowerCase();
+    if (key === 'hrd') return 'HRD';
+    if (key === 'super_admin') return 'IT / ADMINISTRATOR';
+    const cfg = (AdminState.permissions || {})[roleKey];
+    if (cfg && cfg.dashboard_type === 'admin_panel') return 'OPERASIONAL';
+    return 'SECURITY';
+}
+
+function bindDivisiToRole() {
+    const select = document.getElementById('user-role');
+    const input = document.getElementById('user-divisi');
+    if (!select || !input || select.dataset.divisiSync === '1') return;
+    select.dataset.divisiSync = '1';
+    select.addEventListener('change', () => {
+        const isAuto = !input.value.trim() || input.value === input.dataset.autoDivisi;
+        if (!isAuto) return;
+        const next = suggestedDivisiForRole(select.value);
+        input.value = next;
+        input.dataset.autoDivisi = next;
+    });
+}
+
+const PERMISSION_ROWS = [
+    { key: 'manage_users', label: 'Kelola User (Tambah / Edit / Reset Password / Hapus Akun)', locked: true, desc: 'Eksklusif Super Admin' },
+    { key: 'manage_roles', label: 'Atur Matriks Hak Akses Role', locked: true, desc: 'Eksklusif Super Admin' },
+    { key: 'view_audit_log', label: 'Lihat Audit Log Keamanan Sistem', locked: true, desc: 'Eksklusif Super Admin' },
+    { key: 'manage_settings', label: 'Kelola Pengaturan Koridor & Sistem', locked: true, desc: 'Eksklusif Super Admin' },
+    { key: 'backup_database', label: 'Download Backup Database SQLite', locked: true, desc: 'Eksklusif Super Admin' },
+    { key: 'view_all_reports', label: 'Lihat Semua Laporan, Foto Bukti & GPS Koridor' },
+    { key: 'verify_reports', label: 'Verifikasi & Tindak Lanjut Temuan Lapangan' },
+    { key: 'export_reports', label: 'Export Rekap Laporan CSV / Cetak PDF' },
+    { key: 'delete_reports', label: 'Hapus Permanen Laporan Patroli' },
+    { key: 'submit_patrol', label: 'Kirim Laporan Patroli Lapangan + Foto + GPS' },
+];
 
 function loadRolePermissionsUI() {
     if (!AdminState.isSuperAdmin) return;
     const tbody = document.getElementById('role-permissions-body');
+    const head = document.getElementById('role-permissions-head');
     if (!tbody) return;
 
-    const perms = AdminState.permissions || {
-        super_admin: { manage_users: true, manage_roles: true, view_all_reports: true, verify_reports: true, delete_reports: true, export_reports: true, view_audit_log: true, manage_settings: true, backup_database: true },
-        admin: { manage_users: false, manage_roles: false, view_all_reports: true, verify_reports: true, delete_reports: false, export_reports: true, view_audit_log: false, manage_settings: false, backup_database: false },
-        security: { manage_users: false, manage_roles: false, view_all_reports: false, verify_reports: false, delete_reports: false, export_reports: true, view_audit_log: false, manage_settings: false, backup_database: false, submit_patrol: true },
-    };
+    const perms = AdminState.permissions || { super_admin: {} };
+    const roles = Object.entries(perms);
 
-    const rows = [
-        { key: 'manage_users', label: 'Kelola User (Tambah / Edit / Reset Password / Hapus Akun)', locked: true, desc: 'Eksklusif Super Admin' },
-        { key: 'manage_roles', label: 'Atur Matriks Hak Akses Role', locked: true, desc: 'Eksklusif Super Admin' },
-        { key: 'view_audit_log', label: 'Lihat Audit Log Keamanan Sistem', locked: true, desc: 'Eksklusif Super Admin' },
-        { key: 'manage_settings', label: 'Kelola Pengaturan Koridor & Sistem', locked: true, desc: 'Eksklusif Super Admin' },
-        { key: 'backup_database', label: 'Download Backup Database SQLite', locked: true, desc: 'Eksklusif Super Admin' },
-        { key: 'view_all_reports', label: 'Lihat Semua Laporan, Foto Bukti & GPS Koridor', locked: false, editableAdmin: true },
-        { key: 'verify_reports', label: 'Verifikasi & Tindak Lanjut Temuan Lapangan', locked: false, editableAdmin: true },
-        { key: 'export_reports', label: 'Export Rekap Laporan CSV / Cetak PDF', locked: false, editableAdmin: true, editableSecurity: true },
-        { key: 'delete_reports', label: 'Hapus Permanen Laporan Patroli', locked: false, editableAdmin: true },
-        { key: 'submit_patrol', label: 'Kirim Laporan Patroli Lapangan + Foto + GPS', locked: false, editableSecurity: true },
-    ];
+    if (head) {
+        head.innerHTML = `
+            <tr class="bg-slate-50 border-b border-slate-200 text-left">
+                <th class="px-5 py-3.5 text-xs font-bold text-slate-600 uppercase">Fitur / Hak Akses</th>
+                ${roles.map(([key, cfg]) => `<th class="px-4 py-3.5 text-xs font-bold uppercase text-center ${key === 'super_admin' ? 'text-purple-700' : 'text-slate-600'}">${escapeHtml(cfg.label || key)}</th>`).join('')}
+            </tr>
+        `;
+    }
 
-    tbody.innerHTML = rows.map(r => {
-        const saVal = !!perms.super_admin?.[r.key];
-        const admVal = !!perms.admin?.[r.key];
-        const secVal = !!perms.security?.[r.key];
+    if (roles.length <= 1) {
+        tbody.innerHTML = `<tr><td colspan="2" class="px-4 py-8 text-center text-slate-500 text-sm">Belum ada role operasional. Buat role terlebih dahulu, lalu atur hak aksesnya di sini.</td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = PERMISSION_ROWS.map(r => {
+        const cells = roles.map(([key, cfg]) => {
+            if (key === 'super_admin') {
+                const val = !!cfg[r.key];
+                return `<td class="px-4 py-3.5 text-center"><span class="inline-flex items-center justify-center px-2.5 py-1 rounded-full text-xs font-bold ${val ? 'bg-purple-100 text-purple-800' : 'bg-slate-100 text-slate-400'}">${val ? 'Penuh' : '—'}</span></td>`;
+            }
+            if (r.locked) {
+                return '<td class="px-4 py-3.5 text-center"><span class="inline-flex px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-400">—</span></td>';
+            }
+            const checked = !!cfg[r.key];
+            return `<td class="px-4 py-3.5 text-center"><input type="checkbox" data-role="${escapeHtml(key)}" data-perm="${r.key}" ${checked ? 'checked' : ''} class="w-4 h-4 accent-blue-600 cursor-pointer"></td>`;
+        }).join('');
 
         return `
             <tr class="hover:bg-slate-50">
@@ -417,26 +609,257 @@ function loadRolePermissionsUI() {
                     <p class="text-sm font-bold text-slate-900">${r.label}</p>
                     ${r.desc ? `<p class="text-[11px] text-purple-600 font-semibold">${r.desc}</p>` : ''}
                 </td>
-                <td class="px-5 py-3.5 text-center">
-                    <span class="inline-flex items-center justify-center px-2.5 py-1 rounded-full text-xs font-bold ${saVal ? 'bg-purple-100 text-purple-800' : 'bg-slate-100 text-slate-400'}">
-                        ${saVal ? '✅ Penuh' : '—'}
-                    </span>
-                </td>
-                <td class="px-5 py-3.5 text-center">
-                    ${r.locked
-                        ? '<span class="inline-flex px-2.5 py-1 rounded-full text-xs font-bold bg-red-50 text-red-600">🔒 Dilarang</span>'
-                        : `<input type="checkbox" data-role="admin" data-perm="${r.key}" ${admVal ? 'checked' : ''} ${r.editableAdmin ? '' : 'disabled'} class="w-4 h-4 accent-teal-600 cursor-pointer">`
-                    }
-                </td>
-                <td class="px-5 py-3.5 text-center">
-                    ${r.locked || !r.editableSecurity
-                        ? '<span class="inline-flex px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-400">—</span>'
-                        : `<input type="checkbox" data-role="security" data-perm="${r.key}" ${secVal ? 'checked' : ''} class="w-4 h-4 accent-blue-600 cursor-pointer">`
-                    }
-                </td>
+                ${cells}
             </tr>
         `;
     }).join('');
+}
+
+// ============================================================
+// DYNAMIC ROLE CRUD (SUPER ADMIN ONLY)
+// ============================================================
+const ROLE_PERMISSION_CHECKBOXES = [
+    'submit_patrol',
+    'view_all_reports',
+    'verify_reports',
+    'approve_cuti',
+    'export_reports',
+    'delete_reports',
+];
+
+function slugifyRole(value) {
+    return String(value || '')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9_\s-]/g, '')
+        .replace(/[\s-]+/g, '_')
+        .replace(/^_+|_+$/g, '')
+        .slice(0, 40);
+}
+
+async function loadRoles() {
+    if (!AdminState.isSuperAdmin) return;
+    const grid = document.getElementById('roles-cards-grid');
+    if (!grid) return;
+
+    try {
+        const res = await apiCall('GET', '/api/settings/roles');
+        AdminState.roles = Array.isArray(res?.data) ? res.data : [];
+        AdminState.rolePresets = res?.presets || {};
+        renderRoleCards(AdminState.roles);
+    } catch (err) {
+        grid.innerHTML = `<div class="bg-red-50 border border-red-200 rounded-2xl p-4 text-sm font-semibold text-red-700">Gagal memuat role: ${escapeHtml(err.message || '-')}</div>`;
+    }
+}
+
+function renderRoleCards(roles) {
+    const grid = document.getElementById('roles-cards-grid');
+    if (!grid) return;
+
+    if (!Array.isArray(roles) || roles.length === 0) {
+        grid.innerHTML = '<div class="bg-white rounded-2xl border border-slate-200 p-6 text-sm text-slate-500">Belum ada role.</div>';
+        return;
+    }
+
+    grid.innerHTML = roles.map(role => {
+        const isSystem = role.key === 'super_admin';
+        const perms = ROLE_PERMISSION_CHECKBOXES.filter(k => role[k]);
+        return `
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col gap-3">
+                <div class="flex items-start justify-between gap-2">
+                    <div class="min-w-0">
+                        <p class="font-extrabold text-slate-900 truncate">${escapeHtml(role.label || role.key)}</p>
+                        <p class="text-[11px] font-mono text-slate-500 mt-0.5">${escapeHtml(role.key)}</p>
+                    </div>
+                    <span class="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold ${isSystem ? 'bg-purple-100 text-purple-800' : (role.dashboard_type === 'admin_panel' ? 'bg-teal-100 text-teal-800' : 'bg-blue-100 text-blue-800')}">
+                        ${isSystem ? 'Sistem' : (role.dashboard_type === 'admin_panel' ? 'Panel Admin' : 'Lapangan')}
+                    </span>
+                </div>
+                <p class="text-xs text-slate-600 leading-relaxed min-h-[32px]">${escapeHtml(role.description || 'Tanpa deskripsi.')}</p>
+                <div class="flex flex-wrap gap-1.5">
+                    <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold">${role.user_count || 0} akun</span>
+                    <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold">${perms.length} izin fitur</span>
+                </div>
+                ${isSystem ? '<p class="text-[11px] text-purple-700 font-semibold">Role sistem terkunci penuh.</p>' : `
+                <div class="flex gap-2 pt-1">
+                    <button onclick="editRole('${escapeHtml(role.key)}')" class="flex-1 px-3 py-2 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold transition-colors">Edit</button>
+                    <button onclick="deleteRole('${escapeHtml(role.key)}')" class="flex-1 px-3 py-2 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold transition-colors">Hapus</button>
+                </div>`}
+            </div>
+        `;
+    }).join('');
+}
+
+function openRoleModal(role = null) {
+    if (!AdminState.isSuperAdmin) {
+        showToast('Hanya Super Admin yang dapat mengelola role.', 'warning');
+        return;
+    }
+    const form = document.getElementById('role-form');
+    if (form) form.reset();
+
+    const isEdit = !!role;
+    document.getElementById('role-mode').value = isEdit ? 'edit' : 'create';
+    document.getElementById('role-original-key').value = isEdit ? role.key : '';
+    document.getElementById('role-modal-title').textContent = isEdit ? `Edit Role: ${role.label || role.key}` : 'Buat Role Baru';
+    document.getElementById('role-label').value = isEdit ? (role.label || '') : '';
+
+    const keyInput = document.getElementById('role-key');
+    keyInput.value = isEdit ? (role.key || '') : '';
+    keyInput.disabled = isEdit;
+    keyInput.classList.toggle('bg-slate-100', isEdit);
+
+    document.getElementById('role-desc').value = isEdit ? (role.description || '') : '';
+    document.getElementById('role-dashboard-type').value = isEdit ? (role.dashboard_type || 'security_dashboard') : 'security_dashboard';
+
+    ROLE_PERMISSION_CHECKBOXES.forEach(perm => {
+        const cb = document.getElementById('role-perm-' + perm);
+        if (cb) cb.checked = isEdit ? !!role[perm] : false;
+    });
+
+    const presetBar = document.getElementById('role-preset-bar');
+    if (presetBar) presetBar.classList.toggle('hidden', isEdit);
+
+    document.getElementById('modal-role').classList.remove('hidden');
+}
+
+function closeRoleModal() {
+    document.getElementById('modal-role')?.classList.add('hidden');
+}
+
+function onRoleLabelInput() {
+    if (document.getElementById('role-mode').value !== 'create') return;
+    const label = document.getElementById('role-label').value;
+    const keyInput = document.getElementById('role-key');
+    if (keyInput && !keyInput.dataset.touched) keyInput.value = slugifyRole(label);
+}
+
+function applyRoleModalTemplate(name) {
+    const presets = AdminState.rolePresets || (typeof ROLE_PRESET_TEMPLATES !== 'undefined' ? ROLE_PRESET_TEMPLATES : {});
+    const tpl = name === 'blank' ? null : presets[name];
+
+    document.getElementById('role-label').value = tpl ? (tpl.label || '') : '';
+    document.getElementById('role-key').value = tpl ? name : '';
+    document.getElementById('role-desc').value = tpl ? (tpl.description || '') : '';
+    document.getElementById('role-dashboard-type').value = tpl
+        ? (tpl.dashboard_type || 'security_dashboard')
+        : 'security_dashboard';
+
+    ROLE_PERMISSION_CHECKBOXES.forEach(perm => {
+        const cb = document.getElementById('role-perm-' + perm);
+        if (cb) cb.checked = tpl ? !!tpl[perm] : false;
+    });
+}
+
+function editRole(key) {
+    const role = AdminState.roles.find(r => r.key === key);
+    if (role) openRoleModal(role);
+}
+
+async function saveRole(event) {
+    event.preventDefault();
+    if (!AdminState.isSuperAdmin) return;
+
+    const mode = document.getElementById('role-mode').value;
+    const originalKey = document.getElementById('role-original-key').value;
+    const label = document.getElementById('role-label').value.trim();
+    const key = slugifyRole(document.getElementById('role-key').value);
+    const description = document.getElementById('role-desc').value.trim();
+    const dashboardType = document.getElementById('role-dashboard-type').value;
+
+    if (!label || label.length < 2) {
+        showToast('Nama role minimal 2 karakter.', 'warning');
+        return;
+    }
+    if (mode === 'create' && !/^[a-z][a-z0-9_]*$/.test(key)) {
+        showToast('Kode role harus diawali huruf kecil (huruf kecil, angka, underscore).', 'warning');
+        return;
+    }
+
+    const permissions = {};
+    ROLE_PERMISSION_CHECKBOXES.forEach(perm => {
+        permissions[perm] = !!document.getElementById('role-perm-' + perm)?.checked;
+    });
+
+    const payload = { label, description, dashboard_type: dashboardType, permissions };
+    const btn = document.getElementById('role-submit-btn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
+
+    try {
+        if (mode === 'edit') {
+            await apiCall('PUT', `/api/settings/roles/${encodeURIComponent(originalKey)}`, payload);
+            showToast(`Role "${label}" berhasil diperbarui.`, 'success');
+        } else {
+            await apiCall('POST', '/api/settings/roles', { ...payload, key });
+            showToast(`Role "${label}" berhasil dibuat.`, 'success');
+        }
+        closeRoleModal();
+        await Promise.allSettled([loadRoles(), loadRolePermissions()]);
+        loadRolePermissionsUI();
+        syncRoleDropdowns();
+    } catch (err) {
+        showToast(err.message || 'Gagal menyimpan role.', 'error');
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Simpan Role'; }
+    }
+}
+
+async function deleteRole(key) {
+    if (!AdminState.isSuperAdmin) return;
+    const role = AdminState.roles.find(r => r.key === key);
+    if (!role) return;
+
+    const confirmed = await showConfirmDialog(
+        'Hapus Role',
+        `Hapus role "${role.label || key}"? Role yang masih dipakai akun tidak dapat dihapus.`,
+        'Hapus Role',
+        'bg-red-600 hover:bg-red-700'
+    );
+    if (!confirmed) return;
+
+    try {
+        await apiCall('DELETE', `/api/settings/roles/${encodeURIComponent(key)}`);
+        showToast(`Role "${role.label || key}" berhasil dihapus.`, 'success');
+        await Promise.allSettled([loadRoles(), loadRolePermissions()]);
+        loadRolePermissionsUI();
+        syncRoleDropdowns();
+    } catch (err) {
+        showToast(err.message || 'Gagal menghapus role.', 'error');
+    }
+}
+
+async function applyRolePresets() {
+    if (!AdminState.isSuperAdmin) return;
+    try {
+        const res = await apiCall('POST', '/api/settings/roles/preset', {});
+        showToast(res.message || 'Preset role diterapkan.', 'success');
+        await Promise.allSettled([loadRoles(), loadRolePermissions()]);
+        loadRolePermissionsUI();
+        syncRoleDropdowns();
+    } catch (err) {
+        showToast(err.message || 'Gagal menerapkan preset role.', 'error');
+    }
+}
+
+async function resetRoleStructure() {
+    if (!AdminState.isSuperAdmin) return;
+    const confirmed = await showConfirmDialog(
+        'Reset Struktur Role',
+        'Reset seluruh role ke kondisi awal Production (hanya Super Admin). Akun non-Super Admin harus sudah dihapus terlebih dahulu.',
+        'Reset Role',
+        'bg-red-600 hover:bg-red-700'
+    );
+    if (!confirmed) return;
+
+    try {
+        const res = await apiCall('POST', '/api/settings/roles/reset', {});
+        showToast(res.message || 'Struktur role direset.', 'success');
+        await Promise.allSettled([loadRoles(), loadRolePermissions()]);
+        loadRolePermissionsUI();
+        syncRoleDropdowns();
+    } catch (err) {
+        showToast(err.message || 'Gagal mereset role.', 'error');
+    }
 }
 
 async function saveRolePermissions() {
@@ -495,14 +918,14 @@ function renderPhotosThumbCell(r) {
         <div class="flex items-center gap-1.5">
             ${thumbs}
             ${extra}
-            <span class="text-[11px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full">📷 ${photos.length}</span>
+            <span class="text-[11px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full">${photos.length} foto</span>
         </div>
     `;
 }
 
 function renderGpsCell(r) {
     if (r.gps_dilewati) {
-        return '<span class="text-[11px] font-bold bg-amber-100 text-amber-800 px-2 py-1 rounded-full whitespace-nowrap">⏭️ Dilewati</span>';
+        return '<span class="text-[11px] font-bold bg-amber-100 text-amber-800 px-2 py-1 rounded-full whitespace-nowrap">Dilewati</span>';
     }
     if (r.gps_lat && Number(r.gps_lat) !== 0 && r.gps_lng && Number(r.gps_lng) !== 0) {
         const lat = Number(r.gps_lat).toFixed(5);
@@ -512,7 +935,7 @@ function renderGpsCell(r) {
             <a href="${mapsUrl}" target="_blank" onclick="event.stopPropagation()"
                class="inline-flex items-center gap-1 text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-full whitespace-nowrap transition"
                title="Koordinat: ${lat}, ${lng}">
-                🗺️ Maps
+                Maps
             </a>
         `;
     }
@@ -539,10 +962,9 @@ async function loadDashboard() {
         if (usersResult.status === 'fulfilled' && usersResult.value) {
             const users = usersResult.value.data || [];
             AdminState.users = users;
-            const securityCount = users.filter(u => u.role === 'security').length;
+            const securityCount = users.filter(u => u.role !== 'super_admin' && AdminState.permissions?.[u.role]?.dashboard_type !== 'admin_panel').length;
             document.getElementById('stat-total-security').textContent = securityCount;
             populatePetugasFilter();
-            if (AdminState.isSuperAdmin) populateAuditUserFilter();
         }
 
         await loadRecentReports();
@@ -578,13 +1000,13 @@ async function loadRecentReports() {
                     </td>
                     <td class="px-4 py-3">
                         <p class="text-sm font-semibold text-slate-800">${escapeHtml(r.koridor || '-')}</p>
-                        <p class="text-xs text-slate-500 truncate max-w-[180px]">📍 ${escapeHtml(r.titik || '-')}</p>
+                        <p class="text-xs text-slate-500 truncate max-w-[180px]">${escapeHtml(r.titik || '-')}</p>
                     </td>
                     <td class="px-4 py-3">${renderPhotosThumbCell(r)}</td>
                     <td class="px-4 py-3">${renderGpsCell(r)}</td>
                     <td class="px-4 py-3">
                         <span class="px-2.5 py-1 rounded-full text-xs font-bold ${r.status === 'aman' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}">
-                            ${r.status === 'aman' ? '✅ Aman' : '⚠️ Temuan'}
+                            ${r.status === 'aman' ? 'AMAN' : 'TEMUAN'}
                         </span>
                     </td>
                 </tr>
@@ -608,9 +1030,9 @@ async function loadUsers() {
         const result = await apiCall('GET', '/api/users', { limit: 200 });
         AdminState.users = Array.isArray(result?.data) ? result.data : [];
 
-        // If role is Admin (not Super Admin), ensure strictly only security accounts shown
+        // Non Super Admin roles only monitor field officers, never other admin-panel accounts.
         if (!AdminState.isSuperAdmin) {
-            AdminState.users = AdminState.users.filter(u => u.role === 'security');
+            AdminState.users = AdminState.users.filter(u => AdminState.permissions?.[u.role]?.dashboard_type !== 'admin_panel');
         }
 
         updateUsersSummary();
@@ -626,10 +1048,11 @@ async function loadUsers() {
 function updateUsersSummary() {
     const users = AdminState.users;
     const setCnt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    const isAdminPanel = (u) => u.role === 'super_admin' || AdminState.permissions?.[u.role]?.dashboard_type === 'admin_panel';
     setCnt('count-all-users', users.length);
     setCnt('count-superadmin', users.filter(u => u.role === 'super_admin').length);
-    setCnt('count-admin', users.filter(u => u.role === 'admin').length);
-    setCnt('count-security', users.filter(u => u.role === 'security').length);
+    setCnt('count-admin', users.filter(u => u.role !== 'super_admin' && isAdminPanel(u)).length);
+    setCnt('count-security', users.filter(u => !isAdminPanel(u)).length);
 }
 
 function filterUsers() {
@@ -659,7 +1082,7 @@ function renderUsersTable() {
 
     tbody.innerHTML = AdminState.filteredUsers.map((u, i) => {
         const isActive = u.is_active !== 0 && u.isActive !== false && u.status !== 'nonaktif';
-        const roleLabels = { super_admin: '👑 Super Admin', admin: '🛡️ Admin', security: '👮 Security' };
+        const roleLabelText = AdminState.permissions?.[u.role]?.label || (u.role === 'super_admin' ? 'Super Admin' : u.role);
         const roleColors = {
             super_admin: 'bg-purple-100 text-purple-800',
             admin: 'bg-teal-100 text-teal-800',
@@ -674,25 +1097,19 @@ function renderUsersTable() {
         let actionCellHtml = '';
         if (AdminState.isSuperAdmin) {
             actionCellHtml = `
-                <div class="flex items-center justify-center gap-1">
-                    <button onclick='editUser(${JSON.stringify(u).replace(/'/g, "&#39;")})' class="p-1.5 rounded-lg hover:bg-blue-50 text-blue-600 transition-colors" title="Edit User / Role">
-                        ✏️
+                <div class="flex flex-wrap items-center justify-center gap-1">
+                    <button onclick='editUser(${JSON.stringify(u).replace(/'/g, "&#39;")})' class="px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-bold transition-colors">Edit</button>
+                    <button onclick="openResetPasswordModal('${uid}', '${escapeHtml(nama)}')" class="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 text-[11px] font-bold transition-colors">Reset Sandi</button>
+                    <button onclick="toggleUserActive('${uid}', ${isActive})" ${isSelf ? 'disabled title="Akun sendiri"' : ''} class="px-2.5 py-1.5 rounded-lg ${isSelf ? 'opacity-40 cursor-not-allowed' : (isActive ? 'bg-orange-50 hover:bg-orange-100 text-orange-700' : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700')} text-[11px] font-bold transition-colors">
+                        ${isActive ? 'Nonaktifkan' : 'Aktifkan'}
                     </button>
-                    <button onclick="openResetPasswordModal('${uid}', '${escapeHtml(nama)}')" class="p-1.5 rounded-lg hover:bg-amber-50 text-amber-600 transition-colors" title="Reset Password">
-                        🔑
-                    </button>
-                    <button onclick="toggleUserActive('${uid}', ${isActive})" ${isSelf ? 'disabled title="Akun sendiri"' : `title="${isActive ? 'Nonaktifkan' : 'Aktifkan'}"`} class="p-1.5 rounded-lg ${isSelf ? 'opacity-30 cursor-not-allowed' : (isActive ? 'hover:bg-orange-50 text-orange-600' : 'hover:bg-emerald-50 text-emerald-600')} transition-colors">
-                        ${isActive ? '🚫' : '✅'}
-                    </button>
-                    <button onclick="deleteUser('${uid}', '${escapeHtml(nama)}')" ${isSelf ? 'disabled title="Tidak bisa hapus akun sendiri"' : 'title="Hapus Akun Permanen"'} class="p-1.5 rounded-lg ${isSelf ? 'opacity-30 cursor-not-allowed' : 'hover:bg-red-50 text-red-600'} transition-colors">
-                        🗑️
-                    </button>
+                    <button onclick="deleteUser('${uid}', '${escapeHtml(nama)}')" ${isSelf ? 'disabled title="Tidak bisa hapus akun sendiri"' : ''} class="px-2.5 py-1.5 rounded-lg ${isSelf ? 'opacity-40 cursor-not-allowed' : 'bg-red-50 hover:bg-red-100 text-red-700'} text-[11px] font-bold transition-colors">Hapus</button>
                 </div>
             `;
         } else {
             const waNumber = noHp ? noHp.replace(/^0/, '62').replace(/\D/g, '') : '';
             actionCellHtml = waNumber
-                ? `<a href="https://wa.me/${waNumber}" target="_blank" class="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-bold">💬 WA Petugas</a>`
+                ? `<a href="https://wa.me/${waNumber}" target="_blank" class="inline-flex items-center px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-bold">WA Petugas</a>`
                 : '<span class="text-xs text-slate-400">Read-Only</span>';
         }
 
@@ -703,7 +1120,7 @@ function renderUsersTable() {
                 <td class="px-4 py-3 text-sm font-medium text-slate-800">${escapeHtml(nama)}</td>
                 <td class="px-4 py-3">
                     <span class="px-2.5 py-1 rounded-full text-xs font-bold ${roleColors[u.role] || 'bg-slate-100 text-slate-700'}">
-                        ${roleLabels[u.role] || u.role || '-'}
+                        ${escapeHtml(roleLabelText || '-')}
                     </span>
                 </td>
                 <td class="px-4 py-3 text-sm text-slate-600">${escapeHtml(noHp || '-')}</td>
@@ -719,7 +1136,7 @@ function renderUsersTable() {
     }).join('');
 }
 
-function openUserModal(user = null) {
+async function openUserModal(user = null) {
     if (!AdminState.isSuperAdmin) {
         showToast('Hanya Super Admin yang dapat mengelola user/role.', 'warning');
         return;
@@ -735,6 +1152,16 @@ function openUserModal(user = null) {
     if (form) form.reset();
     document.getElementById('user-id').value = '';
 
+    // Make sure the role list is the latest one from the role matrix
+    if (!AdminState.permissions || Object.keys(AdminState.permissions).length === 0) await loadRolePermissions();
+    syncRoleDropdowns();
+
+    const hint = document.getElementById('no-other-roles-hint');
+    if (hint) {
+        const customRoles = Object.keys(AdminState.permissions || {}).filter(k => k !== 'super_admin');
+        hint.classList.toggle('hidden', customRoles.length > 0);
+    }
+
     if (user) {
         title.textContent = 'Edit User & Role';
         passwordField.classList.add('hidden');
@@ -744,6 +1171,8 @@ function openUserModal(user = null) {
         document.getElementById('user-id').value = user.id || user._id;
         usernameInput.value = user.username || '';
         document.getElementById('user-nama').value = user.nama_lengkap || user.nama || '';
+        document.getElementById('user-noid').value = user.no_id_karyawan || '';
+        document.getElementById('user-divisi').value = user.divisi || 'SECURITY';
         document.getElementById('user-role').value = user.role || '';
         document.getElementById('user-nohp').value = user.no_hp || user.noHp || '';
         document.getElementById('user-koridor').value = user.koridor_default || user.koridor || '';
@@ -753,8 +1182,12 @@ function openUserModal(user = null) {
         passwordInput.setAttribute('required', 'required');
         usernameInput.readOnly = false;
         usernameInput.classList.remove('bg-slate-100');
+        const divisiInput = document.getElementById('user-divisi');
+        divisiInput.value = '';
+        delete divisiInput.dataset.autoDivisi;
     }
 
+    bindDivisiToRole();
     modal.classList.remove('hidden');
 }
 
@@ -774,6 +1207,8 @@ async function saveUser(event) {
     const data = {
         username: document.getElementById('user-username').value.trim(),
         nama_lengkap: document.getElementById('user-nama').value.trim(),
+        no_id_karyawan: document.getElementById('user-noid').value.trim(),
+        divisi: document.getElementById('user-divisi').value.trim() || suggestedDivisiForRole(document.getElementById('user-role').value),
         role: document.getElementById('user-role').value,
         no_hp: document.getElementById('user-nohp').value.trim(),
         koridor_default: document.getElementById('user-koridor').value,
@@ -929,7 +1364,8 @@ async function loadReports() {
 
 function canDeleteReports() {
     if (AdminState.isSuperAdmin) return true;
-    return !!(AdminState.permissions?.admin?.delete_reports);
+    const roleKey = AdminState.currentUser?.role;
+    return !!(roleKey && AdminState.permissions?.[roleKey]?.delete_reports);
 }
 
 function filterReports() {
@@ -987,10 +1423,10 @@ function renderReportsTable() {
         const tlStatus = r.tindak_lanjut_status || 'belum';
         const tlBadge = r.status === 'temuan'
             ? (tlStatus === 'selesai'
-                ? '<span class="block mt-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">✔️ Selesai TL</span>'
+                ? '<span class="block mt-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">TL Selesai</span>'
                 : tlStatus === 'proses'
-                    ? '<span class="block mt-1 text-[10px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded">🔧 Diproses</span>'
-                    : '<span class="block mt-1 text-[10px] font-bold text-red-700 bg-red-50 px-1.5 py-0.5 rounded">⏳ Belum TL</span>')
+                    ? '<span class="block mt-1 text-[10px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded">TL Diproses</span>'
+                    : '<span class="block mt-1 text-[10px] font-bold text-red-700 bg-red-50 px-1.5 py-0.5 rounded">Belum TL</span>')
             : '';
 
         return `
@@ -1006,21 +1442,21 @@ function renderReportsTable() {
                 </td>
                 <td class="px-3 py-3">
                     <p class="text-xs font-bold text-slate-800">${escapeHtml(r.koridor || '-')} • ${escapeHtml(r.shift || '-')}</p>
-                    <p class="text-xs text-slate-600 max-w-[190px] truncate">📍 ${escapeHtml(r.titik || '-')}</p>
+                    <p class="text-xs text-slate-600 max-w-[190px] truncate">${escapeHtml(r.titik || '-')}</p>
                 </td>
                 <td class="px-3 py-3">${renderPhotosThumbCell(r)}</td>
                 <td class="px-3 py-3">${renderGpsCell(r)}</td>
                 <td class="px-3 py-3">
                     <span class="px-2.5 py-1 rounded-full text-xs font-bold ${r.status === 'aman' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}">
-                        ${r.status === 'aman' ? '✅ Aman' : '⚠️ Temuan'}
+                        ${r.status === 'aman' ? 'AMAN' : 'TEMUAN'}
                     </span>
                     ${tlBadge}
                 </td>
                 <td class="px-3 py-3 no-print" onclick="event.stopPropagation()">
                     <div class="flex items-center justify-center gap-1">
-                        <button onclick="showReportDetail('${id}')" class="p-1.5 rounded-lg hover:bg-blue-50 text-blue-600 transition-colors" title="Lihat Detail & Foto Bukti">👁️</button>
-                        <button onclick="shareAdminReportWA('${id}')" class="p-1.5 rounded-lg hover:bg-emerald-50 text-emerald-600 transition-colors" title="Share WA">📲</button>
-                        ${allowDelete ? `<button onclick="deleteReport('${id}')" class="p-1.5 rounded-lg hover:bg-red-50 text-red-600 transition-colors" title="Hapus Laporan">🗑️</button>` : ''}
+                        <button onclick="showReportDetail('${id}')" class="px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-bold transition-colors">Detail</button>
+                        <button onclick="shareAdminReportWA('${id}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-bold transition-colors">WA</button>
+                        ${allowDelete ? `<button onclick="deleteReport('${id}')" class="px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-[11px] font-bold transition-colors">Hapus</button>` : ''}
                     </div>
                 </td>
             </tr>
@@ -1078,7 +1514,7 @@ function updateDeleteSelectedButton() {
     if (canDeleteReports() && AdminState.selectedReports.size > 0) {
         btn.classList.remove('hidden');
         btn.classList.add('flex');
-        btn.textContent = `🗑️ Hapus Terpilih (${AdminState.selectedReports.size})`;
+        btn.textContent = `Hapus Terpilih (${AdminState.selectedReports.size})`;
     } else {
         btn.classList.add('hidden');
         btn.classList.remove('flex');
@@ -1169,15 +1605,15 @@ function renderReportDetail(r) {
             ${photos.map((src, idx) => `
                 <div class="relative group cursor-pointer" onclick="openAdminLightboxByReport('${rid}', ${idx})">
                     <img src="${src}" alt="Bukti ${idx + 1}" class="w-full h-32 object-cover rounded-xl border border-slate-200 shadow-sm group-hover:opacity-90 transition">
-                    <span class="absolute bottom-1.5 right-1.5 bg-black/70 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">🔍 Foto ${idx + 1}</span>
+                    <span class="absolute bottom-1.5 right-1.5 bg-black/70 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">Foto ${idx + 1}</span>
                 </div>
             `).join('')}
            </div>`
         : '<p class="text-xs text-slate-400 italic mt-1">Tidak ada foto bukti terlampir.</p>';
 
     const statusBadge = r.status === 'aman'
-        ? '<span class="px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-100 text-emerald-800">✅ KONDISI AMAN</span>'
-        : '<span class="px-3 py-1 rounded-full text-xs font-extrabold bg-red-100 text-red-800">⚠️ ADA TEMUAN</span>';
+        ? '<span class="px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-100 text-emerald-800">KONDISI AMAN</span>'
+        : '<span class="px-3 py-1 rounded-full text-xs font-extrabold bg-red-100 text-red-800">ADA TEMUAN</span>';
 
     content.innerHTML = `
         <div class="space-y-4">
@@ -1199,7 +1635,7 @@ function renderReportDetail(r) {
                     <div>
                         <p class="text-[11px] font-bold text-blue-700 uppercase">Pengirim Laporan Patroli</p>
                         <p class="text-sm font-extrabold text-slate-900">${escapeHtml(reporter)} <span class="text-xs font-normal text-slate-500">(@${escapeHtml(username)})</span></p>
-                        <p class="text-xs text-slate-600 mt-0.5">🕒 ${formatDateTime(getReportTime(r))} • Shift ${escapeHtml(r.shift || '-')} (${escapeHtml(r.jam_shift || '-')})</p>
+                        <p class="text-xs text-slate-600 mt-0.5">${formatDateTime(getReportTime(r))} • Shift ${escapeHtml(r.shift || '-')} (${escapeHtml(r.jam_shift || '-')})</p>
                     </div>
                 </div>
                 ${waNumber ? `<a href="https://wa.me/${waNumber}" target="_blank" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold whitespace-nowrap text-center">💬 Chat WA Petugas</a>` : ''}
@@ -1213,13 +1649,13 @@ function renderReportDetail(r) {
                 </div>
                 <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
                     <p class="text-[11px] font-bold text-slate-500 uppercase">Titik Pengecekan</p>
-                    <p class="text-sm font-extrabold text-slate-900 mt-0.5">📍 ${escapeHtml(r.titik || '-')}</p>
+                    <p class="text-sm font-extrabold text-slate-900 mt-0.5">${escapeHtml(r.titik || '-')}</p>
                 </div>
             </div>
 
             <!-- GPS Evidence Box -->
             <div class="${hasGps ? 'bg-emerald-50 border-emerald-200' : 'bg-amber-50 border-amber-200'} border rounded-xl p-3.5">
-                <p class="text-[11px] font-bold uppercase ${hasGps ? 'text-emerald-800' : 'text-amber-800'}">📍 Bukti Kehadiran GPS</p>
+                <p class="text-[11px] font-bold uppercase ${hasGps ? 'text-emerald-800' : 'text-amber-800'}">Bukti Kehadiran GPS</p>
                 ${hasGps
                     ? `<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mt-1">
                         <div>
@@ -1227,7 +1663,7 @@ function renderReportDetail(r) {
                             <p class="text-xs text-slate-600">Akurasi ±${Math.round(r.gps_akurasi || 0)} meter</p>
                         </div>
                         <div class="flex gap-2">
-                            <a href="${mapsUrl}" target="_blank" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold">🗺️ Buka Google Maps</a>
+                            <a href="${mapsUrl}" target="_blank" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold">Buka Google Maps</a>
                             <button onclick="navigator.clipboard.writeText('${mapsUrl}').then(() => showToast('Link Maps dicopy!', 'success'))" class="px-3 py-2 bg-white border border-emerald-300 text-emerald-800 rounded-xl text-xs font-bold">📋 Copy Pin</button>
                         </div>
                        </div>`
@@ -1237,44 +1673,44 @@ function renderReportDetail(r) {
 
             <!-- Items Cek & Catatan -->
             <div>
-                <p class="text-xs font-bold text-slate-600 uppercase mb-1.5">🔍 Item Pengecekan</p>
+                <p class="text-xs font-bold text-slate-600 uppercase mb-1.5">Item Pengecekan</p>
                 <div class="flex flex-wrap gap-1.5">
-                    ${items.length ? items.map(it => `<span class="bg-blue-50 text-blue-800 border border-blue-200 px-2.5 py-1 rounded-full text-xs font-bold">✅ ${escapeHtml(it)}</span>`).join('') : '<span class="text-xs text-slate-400">-</span>'}
+                    ${items.length ? items.map(it => `<span class="bg-blue-50 text-blue-800 border border-blue-200 px-2.5 py-1 rounded-full text-xs font-bold">${escapeHtml(it)}</span>`).join('') : '<span class="text-xs text-slate-400">-</span>'}
                 </div>
             </div>
 
             <div>
-                <p class="text-xs font-bold text-slate-600 uppercase mb-1">📝 Catatan Petugas</p>
+                <p class="text-xs font-bold text-slate-600 uppercase mb-1">Catatan Petugas</p>
                 <p class="text-sm text-slate-800 bg-slate-50 border border-slate-200 rounded-xl p-3 font-medium">${escapeHtml(r.catatan || r.keterangan || 'Tidak ada catatan')}</p>
             </div>
 
             <!-- Galeri Foto Bukti -->
             <div>
-                <p class="text-xs font-bold text-slate-600 uppercase">📷 Foto Bukti Lapangan (${photos.length} foto - klik untuk perbesar)</p>
+                <p class="text-xs font-bold text-slate-600 uppercase">Foto Bukti Lapangan (${photos.length} foto - klik untuk perbesar)</p>
                 ${photosHtml}
             </div>
 
             <!-- Verifikasi / Tindak Lanjut -->
             <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5">
-                <p class="text-xs font-extrabold text-slate-800 uppercase mb-2">🔧 Tindak Lanjut & Verifikasi Pengawas</p>
+                <p class="text-xs font-extrabold text-slate-800 uppercase mb-2">Tindak Lanjut & Verifikasi Pengawas</p>
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     <select id="tl-status-select" class="px-3 py-2 border border-slate-300 rounded-xl text-xs font-bold bg-white">
                         <option value="belum" ${r.tindak_lanjut_status === 'belum' ? 'selected' : ''}>⏳ Belum Ditangani</option>
-                        <option value="proses" ${r.tindak_lanjut_status === 'proses' ? 'selected' : ''}>🔧 Sedang Diproses</option>
-                        <option value="selesai" ${r.tindak_lanjut_status === 'selesai' ? 'selected' : ''}>✅ Selesai Ditindaklanjuti</option>
+                        <option value="proses" ${r.tindak_lanjut_status === 'proses' ? 'selected' : ''}>Sedang Diproses</option>
+                        <option value="selesai" ${r.tindak_lanjut_status === 'selesai' ? 'selected' : ''}>Selesai Ditindaklanjuti</option>
                     </select>
                     <input type="text" id="tl-catatan-input" value="${escapeHtml(r.tindak_lanjut_catatan || '')}" placeholder="Catatan tindak lanjut..." class="sm:col-span-2 px-3 py-2 border border-slate-300 rounded-xl text-xs bg-white">
                 </div>
                 <div class="flex items-center justify-between mt-2">
                     <p class="text-[11px] text-slate-500">${r.tindak_lanjut_oleh ? `Terakhir diperbarui oleh: ${escapeHtml(r.tindak_lanjut_oleh)}` : 'Belum diverifikasi'}</p>
-                    <button onclick="saveTindakLanjut('${rid}')" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold">💾 Simpan Verifikasi</button>
+                    <button onclick="saveTindakLanjut('${rid}')" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold">Simpan Verifikasi</button>
                 </div>
             </div>
 
             <!-- Share Actions -->
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2">
                 <button onclick="shareAdminReportWA('${rid}')" class="px-4 py-3 bg-[#25D366] hover:bg-emerald-500 text-slate-900 rounded-xl text-sm font-extrabold shadow-sm">
-                    📲 Share Laporan + Foto + GPS ke WA
+                    Share Laporan + Foto + GPS ke WA
                 </button>
                 <button onclick="closeReportDetailModal()" class="px-4 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-sm font-bold">
                     Tutup
@@ -1402,7 +1838,214 @@ async function shareAdminReportWA(id) {
 function ridSafe(id) { return String(id || Date.now()).replace(/[^a-zA-Z0-9]/g, ''); }
 
 // ============================================================
-// STATISTICS & REKAP GALERI
+// CUTI / IZIN / TUKAR SHIFT MANAGEMENT (ADMIN & SUPER ADMIN)
+// ============================================================
+async function loadCutis() {
+    const tbody = document.getElementById('cuti-admin-table-body');
+    if (!tbody) return;
+    tbody.innerHTML = '<tr><td colspan="8" class="px-4 py-8 text-center text-slate-400">Memuat pengajuan cuti/izin...</td></tr>';
+
+    try {
+        const bulan = document.getElementById('cuti-month-filter')?.value || '';
+        const res = await apiCall('GET', '/api/cuti', bulan ? { bulan, limit: 200 } : { limit: 200 });
+        AdminState.cutis = Array.isArray(res?.data) ? res.data : [];
+
+        const setCnt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+        setCnt('cuti-stat-total', AdminState.cutis.length);
+        setCnt('cuti-stat-pending', AdminState.cutis.filter(c => c.status === 'menunggu').length);
+        setCnt('cuti-stat-approved', AdminState.cutis.filter(c => c.status === 'disetujui').length);
+        setCnt('cuti-stat-rejected', AdminState.cutis.filter(c => c.status === 'ditolak').length);
+
+        filterCutis();
+    } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="8" class="px-4 py-8 text-center text-red-500">${escapeHtml(err.message || 'Gagal memuat pengajuan cuti')}</td></tr>`;
+    }
+}
+
+function filterCutis() {
+    const q = (document.getElementById('cuti-search')?.value || '').toLowerCase();
+    const jenis = document.getElementById('cuti-jenis-filter')?.value || '';
+    const status = document.getElementById('cuti-status-filter')?.value || '';
+
+    AdminState.filteredCutis = AdminState.cutis.filter(c => {
+        const matchQ = !q ||
+            (c.pemohon_nama || '').toLowerCase().includes(q) ||
+            (c.pemohon_no_id || '').toLowerCase().includes(q) ||
+            (c.alasan || '').toLowerCase().includes(q);
+        const matchJenis = !jenis || c.jenis_permohonan === jenis;
+        const matchStatus = !status || c.status === status;
+        return matchQ && matchJenis && matchStatus;
+    });
+
+    renderCutiTable();
+}
+
+function renderCutiTable() {
+    const tbody = document.getElementById('cuti-admin-table-body');
+    if (!tbody) return;
+
+    if (!AdminState.filteredCutis.length) {
+        tbody.innerHTML = '<tr><td colspan="8" class="px-4 py-8 text-center text-slate-400">Belum ada pengajuan cuti / izin sesuai filter</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = AdminState.filteredCutis.map((c, i) => {
+        const stBadge = c.status === 'disetujui'
+            ? '<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">Disetujui</span>'
+            : c.status === 'ditolak'
+                ? '<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-red-100 text-red-800">Ditolak</span>'
+                : '<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800">⏳ Menunggu</span>';
+
+        const period = c.tgl_selesai && c.tgl_selesai !== c.tgl_mulai ? `${c.tgl_mulai} s/d ${c.tgl_selesai}` : c.tgl_mulai;
+        return `
+            <tr class="border-t border-slate-100 hover:bg-slate-50 cursor-pointer" onclick="openCutiDetail(${c.id})">
+                <td class="px-3 py-3 text-xs text-slate-500">${i + 1}</td>
+                <td class="px-3 py-3 text-xs font-medium text-slate-600 whitespace-nowrap">${escapeHtml(c.tgl_pengajuan || '-')}</td>
+                <td class="px-3 py-3">
+                    <p class="text-sm font-bold text-slate-900">${escapeHtml(c.pemohon_nama || '-')}</p>
+                    <p class="text-[11px] text-slate-500">ID: ${escapeHtml(c.pemohon_no_id || '-')} • ${escapeHtml(c.pemohon_divisi || 'SECURITY')}</p>
+                </td>
+                <td class="px-3 py-3"><span class="bg-blue-50 text-blue-800 border border-blue-200 px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap">${escapeHtml(c.jenis_permohonan)}</span></td>
+                <td class="px-3 py-3 text-xs">
+                    <p class="font-bold text-slate-800 whitespace-nowrap">${escapeHtml(period)} (${c.jumlah_hari || 1} hr)</p>
+                    <p class="text-blue-700 font-bold whitespace-nowrap">Masuk: ${escapeHtml(c.tgl_masuk || '-')}</p>
+                </td>
+                <td class="px-3 py-3 text-xs text-slate-700">${c.pengganti_nama ? `${escapeHtml(c.pengganti_nama)}<br><span class="text-[11px] text-slate-400">ID: ${escapeHtml(c.pengganti_no_id || '-')}</span>` : '-'}</td>
+                <td class="px-3 py-3">${stBadge}</td>
+                <td class="px-3 py-3 text-center no-print" onclick="event.stopPropagation()">
+                    <div class="flex items-center justify-center gap-1">
+                        <button onclick="openCutiDetail(${c.id})" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold" title="Lihat Surat Resmi & Verifikasi">Surat</button>
+                        ${c.status === 'menunggu' ? `
+                            <button onclick="updateCutiStatus(${c.id}, 'disetujui')" class="p-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold" title="Setujui">ACC</button>
+                            <button onclick="updateCutiStatus(${c.id}, 'ditolak')" class="p-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold" title="Tolak">Tolak</button>
+                        ` : ''}
+                    </div>
+                </td>
+            </tr>
+        `;
+    }).join('');
+}
+
+function formatTglIndoFormal(iso) {
+    if (!iso) return '-';
+    try { return new Date(iso).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }); }
+    catch { return iso; }
+}
+
+function openCutiDetail(id) {
+    const c = AdminState.cutis.find(x => Number(x.id) === Number(id));
+    if (!c) return;
+
+    const modal = document.getElementById('modal-cuti-detail');
+    const body = document.getElementById('cuti-detail-content');
+    if (!modal || !body) return;
+
+    const check = (j) => c.jenis_permohonan === j ? '☑' : '☐';
+    const periodStr = c.tgl_selesai && c.tgl_selesai !== c.tgl_mulai
+        ? `${formatTglIndoFormal(c.tgl_mulai)} s/d ${formatTglIndoFormal(c.tgl_selesai)}`
+        : formatTglIndoFormal(c.tgl_mulai);
+
+    body.innerHTML = `
+        <div class="bg-white text-slate-900 p-5 sm:p-7 border-2 border-slate-800 rounded-xl font-serif text-sm leading-relaxed">
+            <div class="flex items-center gap-4 border-b-4 border-double border-slate-900 pb-3 mb-4">
+                <img src="assets/img/logo-transbanyumas.png" class="w-14 h-14 object-contain shrink-0">
+                <div class="flex-1 text-center">
+                    <h2 class="text-base font-extrabold uppercase">PT. BANYUMAS RAYA TRANSPORTASI</h2>
+                    <p class="text-xs font-bold italic">"Trans Banyumas"</p>
+                    <p class="text-[10px] font-sans">POOL TERPADU : JALAN SULTAN AGUNG NO. 11 KEL. KARANGKLESEM, PURWOKERTO</p>
+                    <p class="text-[10px] font-sans">Telp. : 081353297288 • Email : hrbanyumasraya@gmail.com</p>
+                </div>
+            </div>
+            <div class="text-center mb-4">
+                <h3 class="font-extrabold text-sm uppercase underline">FORMULIR PERMOHONAN IZIN</h3>
+                <p class="font-bold text-xs uppercase">TUKAR LIBUR / TUKAR SHIFT / CUTI / UMUMNYA</p>
+            </div>
+            <table class="w-full text-xs sm:text-sm mb-3">
+                <tr><td class="w-36 py-0.5 font-semibold">Nama</td><td class="w-4">:</td><td class="border-b border-dotted border-slate-500 font-bold">${escapeHtml(c.pemohon_nama)}</td></tr>
+                <tr><td class="py-0.5 font-semibold">No. ID</td><td>:</td><td class="border-b border-dotted border-slate-500 font-bold">${escapeHtml(c.pemohon_no_id)}</td></tr>
+                <tr><td class="py-0.5 font-semibold">Divisi</td><td>:</td><td class="border-b border-dotted border-slate-500 font-bold">${escapeHtml(c.pemohon_divisi || 'SECURITY')}</td></tr>
+            </table>
+            <p class="mb-2 text-xs font-semibold">Dengan ini mengajukan permohonan izin:</p>
+            <div class="grid grid-cols-3 gap-2 text-xs font-bold mb-3 px-2 py-2 bg-slate-50 border border-slate-300 rounded">
+                <span>${check('Izin')} Izin</span>
+                <span>${check('Long Shift')} Long Shift</span>
+                <span>${check('Cuti')} Cuti</span>
+                <span>${check('Tukar Shift')} Tukar Shift</span>
+                <span>${check('Tukar Libur')} Tukar Libur</span>
+                <span>${check('Umumnya')} Umumnya</span>
+            </div>
+            <table class="w-full text-xs sm:text-sm mb-4">
+                <tr><td class="w-40 py-1 font-semibold">Tgl Pengajuan</td><td class="w-4">:</td><td class="border-b border-dotted border-slate-500">${formatTglIndoFormal(c.tgl_pengajuan)}</td></tr>
+                <tr><td class="py-1 font-semibold">Hari / Tgl Cuti/Izin</td><td>:</td><td class="border-b border-dotted border-slate-500 font-bold">${periodStr} (${c.jumlah_hari || 1} Hari)</td></tr>
+                <tr><td class="py-1 font-semibold">Tgl Masuk Kembali</td><td>:</td><td class="border-b border-dotted border-slate-500 font-bold text-blue-900">${formatTglIndoFormal(c.tgl_masuk)}</td></tr>
+                <tr><td class="py-1 font-semibold align-top">Alasan</td><td class="align-top">:</td><td class="border-b border-dotted border-slate-500">${escapeHtml(c.alasan)}</td></tr>
+            </table>
+            <p class="font-bold text-xs mb-1">Pengganti,</p>
+            <table class="w-full text-xs sm:text-sm mb-4">
+                <tr><td class="w-40 py-0.5 font-semibold">Nama</td><td class="w-4">:</td><td class="border-b border-dotted border-slate-500">${escapeHtml(c.pengganti_nama || '-')}</td></tr>
+                <tr><td class="py-0.5 font-semibold">No. ID</td><td>:</td><td class="border-b border-dotted border-slate-500">${escapeHtml(c.pengganti_no_id || '-')}</td></tr>
+                <tr><td class="py-0.5 font-semibold">Divisi</td><td>:</td><td class="border-b border-dotted border-slate-500">${c.pengganti_nama ? escapeHtml(c.pengganti_divisi || 'SECURITY') : '-'}</td></tr>
+            </table>
+            <p class="text-xs italic bg-slate-50 p-2.5 border border-slate-300 rounded mb-4">
+                "Surat ini dibuat dan diajukan sesuai dengan alasan yang saya ajukan apabila saya terbukti bersalah atas pengajuan izin ini, saya siap bertanggung jawab dengan menerima sanksi dari perusahaan."
+            </p>
+            <p class="text-right text-xs mb-4 font-semibold">${escapeHtml(c.kota_surat || 'Purwokerto')}, ${formatTglIndoFormal(c.tgl_pengajuan)}</p>
+            <div class="grid grid-cols-4 gap-2 text-center text-[11px] pt-2">
+                <div><p class="font-bold">Pemohon</p><div class="h-10 flex items-center justify-center text-[10px] font-sans text-emerald-700 font-bold">[Digital]</div><p class="font-bold underline">(${escapeHtml(c.pemohon_nama)})</p></div>
+                <div><p class="font-bold">Pengganti</p><div class="h-10"></div><p class="font-bold underline">(${escapeHtml(c.pengganti_nama || '............')})</p></div>
+                <div><p class="font-bold">Mengetahui</p><div class="h-10 flex items-center justify-center text-[10px] font-sans font-bold ${c.status === 'disetujui' ? 'text-emerald-700' : 'text-slate-400'}">${c.status.toUpperCase()}</div><p class="font-bold">(Kepala Operasional)</p></div>
+                <div><p class="font-bold">Menyetujui</p><div class="h-10 flex items-center justify-center text-[10px] font-sans font-bold">${escapeHtml((c.disetujui_oleh || '').split(' (')[0])}</div><p class="font-bold">(HRD)</p></div>
+            </div>
+        </div>
+
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3 no-print font-sans">
+            <p class="text-xs font-extrabold text-slate-800 uppercase">Keputusan Kepala Operasional / HRD</p>
+            <input type="text" id="cuti-approver-note" value="${escapeHtml(c.catatan_approver || '')}" placeholder="Catatan persetujuan / alasan penolakan (opsional)..." class="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-sm bg-white">
+            <div class="flex flex-wrap gap-2">
+                <button onclick="updateCutiStatus(${c.id}, 'disetujui')" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 px-4 rounded-xl text-xs font-extrabold">Setujui Pengajuan</button>
+                <button onclick="updateCutiStatus(${c.id}, 'ditolak')" class="flex-1 bg-red-600 hover:bg-red-700 text-white py-2.5 px-4 rounded-xl text-xs font-extrabold">Tolak Pengajuan</button>
+            </div>
+        </div>
+    `;
+
+    modal.classList.remove('hidden');
+}
+
+function closeCutiDetailModal() {
+    document.getElementById('modal-cuti-detail')?.classList.add('hidden');
+}
+
+async function updateCutiStatus(id, status) {
+    const note = document.getElementById('cuti-approver-note')?.value.trim() || '';
+    try {
+        await apiCall('PUT', `/api/cuti/${id}/status`, { status, catatan_approver: note });
+        showToast(`Pengajuan cuti/izin berhasil di-${status}!`, 'success');
+        closeCutiDetailModal();
+        await loadCutis();
+    } catch (err) {
+        showToast(err.message || 'Gagal memperbarui status pengajuan', 'error');
+    }
+}
+
+function exportCutiCSV() {
+    const data = AdminState.filteredCutis.length ? AdminState.filteredCutis : AdminState.cutis;
+    if (!data.length) {
+        showToast('Tidak ada data cuti untuk di-export.', 'warning');
+        return;
+    }
+    const headers = ['No', 'Tgl Pengajuan', 'Nama Pemohon', 'No ID', 'Divisi', 'Jenis', 'Tgl Mulai', 'Tgl Selesai', 'Tgl Masuk Kembali', 'Hari', 'Alasan', 'Pengganti', 'Status', 'Approver'];
+    const rows = data.map((c, i) => [
+        i + 1, c.tgl_pengajuan, c.pemohon_nama, c.pemohon_no_id, c.pemohon_divisi,
+        c.jenis_permohonan, c.tgl_mulai, c.tgl_selesai, c.tgl_masuk, c.jumlah_hari || 1,
+        (c.alasan || '').replace(/"/g, '""'),
+        c.pengganti_nama || '-', c.status, c.disetujui_oleh || '-',
+    ]);
+    downloadCSV(headers, rows, `rekap-cuti-transbanyumas-${formatDateFile(new Date())}.csv`);
+    showToast('Rekap Cuti & Izin berhasil di-export CSV!', 'success');
+}
+
+// ============================================================
+// STATISTICS & PROFESSIONAL UNIFIED REKAP
 // ============================================================
 async function loadStats() {
     const bulan = document.getElementById('stats-month')?.value;
@@ -1411,16 +2054,27 @@ async function loadStats() {
     const [tahun, blnNum] = bulan.split('-');
 
     try {
-        const [statsRes, reportsRes] = await Promise.all([
+        const [statsRes, reportsRes, cutiRekapRes, usersRes] = await Promise.all([
             apiCall('GET', '/api/laporan/stats/monthly', { bulan: blnNum, tahun }),
             apiCall('GET', '/api/laporan', { limit: 200 }),
+            apiCall('GET', '/api/cuti/rekap/bulanan', { bulan }),
+            apiCall('GET', '/api/users', { limit: 200 }),
         ]);
 
         const stats = statsRes?.data || {};
+        const cutiRekap = cutiRekapRes?.data || {};
+        if (usersRes?.data) AdminState.users = usersRes.data;
+
         document.getElementById('stats-total').textContent = stats.total ?? 0;
         document.getElementById('stats-aman').textContent = stats.aman ?? 0;
         document.getElementById('stats-temuan').textContent = stats.temuan ?? 0;
 
+        const elCutiAcc = document.getElementById('stats-cuti-acc');
+        const elCutiHari = document.getElementById('stats-cuti-hari');
+        if (elCutiAcc) elCutiAcc.textContent = cutiRekap.disetujui ?? 0;
+        if (elCutiHari) elCutiHari.textContent = `${cutiRekap.totalHariDisetujui ?? 0} hari total (${cutiRekap.menunggu ?? 0} menunggu)`;
+
+        renderStatsUnifiedTable(stats.perPetugas || stats.byUser || [], cutiRekap.byPemohon || []);
         renderCorridorBreakdown(stats.perKoridor || stats.byKoridor || []);
         renderOfficerBreakdown(stats.perPetugas || stats.byUser || []);
 
@@ -1431,6 +2085,65 @@ async function loadStats() {
     } catch (err) {
         console.error('Load stats error:', err);
     }
+}
+
+function renderStatsUnifiedTable(patrolOfficers, cutiOfficers) {
+    const tbody = document.getElementById('stats-unified-table-body');
+    if (!tbody) return;
+
+    const map = {};
+    // Seed from field officers so even those with 0 findings show cleanly
+    AdminState.users.filter(u => u.role !== 'super_admin' && AdminState.permissions?.[u.role]?.dashboard_type !== 'admin_panel').forEach(u => {
+        const key = (u.nama_lengkap || u.username).toLowerCase();
+        map[key] = {
+            nama: u.nama_lengkap || u.username,
+            no_id: u.no_id_karyawan || `2156${String(u.id).padStart(4, '0')}`,
+            koridor: u.koridor_default || '-',
+            patroli_total: 0, patroli_aman: 0, patroli_temuan: 0,
+            cuti_acc: 0, cuti_hari: 0,
+        };
+    });
+
+    patrolOfficers.forEach(p => {
+        const name = p.nama_lengkap || p.nama || p.petugas || '-';
+        const key = name.toLowerCase();
+        if (!map[key]) map[key] = { nama: name, no_id: '-', koridor: '-', patroli_total: 0, patroli_aman: 0, patroli_temuan: 0, cuti_acc: 0, cuti_hari: 0 };
+        map[key].patroli_total += (p.total || 0);
+        map[key].patroli_aman += (p.aman || 0);
+        map[key].patroli_temuan += (p.temuan || 0);
+    });
+
+    cutiOfficers.forEach(c => {
+        const name = c.pemohon_nama || '-';
+        const key = name.toLowerCase();
+        if (!map[key]) map[key] = { nama: name, no_id: c.pemohon_no_id || '-', koridor: '-', patroli_total: 0, patroli_aman: 0, patroli_temuan: 0, cuti_acc: 0, cuti_hari: 0 };
+        if (c.pemohon_no_id) map[key].no_id = c.pemohon_no_id;
+        map[key].cuti_acc += (c.disetujui || 0);
+        map[key].cuti_hari += (c.total_hari || 0);
+    });
+
+    const rows = Object.values(map);
+    if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-8 text-center text-slate-400">Belum ada data petugas pada periode ini</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = rows.map((r, i) => `
+        <tr class="border-t border-slate-100 hover:bg-slate-50">
+            <td class="px-4 py-3 text-xs text-slate-500">${i + 1}</td>
+            <td class="px-4 py-3">
+                <p class="text-sm font-bold text-slate-900">${escapeHtml(r.nama)}</p>
+                <p class="text-[11px] text-slate-500">No. ID: ${escapeHtml(r.no_id)}</p>
+            </td>
+            <td class="px-4 py-3 text-xs font-semibold text-slate-700">${escapeHtml(r.koridor)}</td>
+            <td class="px-4 py-3 text-sm font-extrabold text-center text-slate-900">${r.patroli_total}</td>
+            <td class="px-4 py-3 text-xs font-bold text-center">
+                <span class="text-emerald-700">${r.patroli_aman}</span> / <span class="text-red-600">${r.patroli_temuan}</span>
+            </td>
+            <td class="px-4 py-3 text-sm font-bold text-center text-blue-700">${r.cuti_acc}x</td>
+            <td class="px-4 py-3 text-sm font-extrabold text-center text-slate-800">${r.cuti_hari} Hari</td>
+        </tr>
+    `).join('');
 }
 
 function renderStatsPhotoGallery(reports) {
@@ -1453,20 +2166,20 @@ function renderStatsPhotoGallery(reports) {
                 ${cover
                     ? `<div class="relative h-36 bg-slate-100">
                         <img src="${cover}" class="w-full h-full object-cover">
-                        <span class="absolute top-2 right-2 bg-black/70 text-white text-[11px] font-bold px-2 py-0.5 rounded-full">📷 ${photos.length} foto</span>
-                        <span class="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[11px] font-bold ${r.status === 'aman' ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white'}">${r.status === 'aman' ? '✅ Aman' : '⚠️ Temuan'}</span>
+                        <span class="absolute top-2 right-2 bg-black/70 text-white text-[11px] font-bold px-2 py-0.5 rounded-full">${photos.length} foto</span>
+                        <span class="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[11px] font-bold ${r.status === 'aman' ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white'}">${r.status === 'aman' ? 'Aman' : 'Temuan'}</span>
                        </div>`
                     : `<div class="h-24 bg-slate-100 flex items-center justify-center text-slate-400 text-xs font-semibold">Tanpa Foto</div>`
                 }
                 <div class="p-3 flex-1 flex flex-col justify-between">
                     <div>
                         <p class="text-xs font-extrabold text-blue-700">${escapeHtml(r.koridor || '-')} • ${escapeHtml(r.shift || '-')}</p>
-                        <p class="text-sm font-extrabold text-slate-900 mt-0.5 truncate">📍 ${escapeHtml(r.titik || '-')}</p>
-                        <p class="text-xs font-semibold text-slate-700 mt-1">👤 Pengirim: ${escapeHtml(reporter)}</p>
-                        <p class="text-[11px] text-slate-500 mt-0.5">🕒 ${formatDateTime(getReportTime(r))}</p>
+                        <p class="text-sm font-extrabold text-slate-900 mt-0.5 truncate">${escapeHtml(r.titik || '-')}</p>
+                        <p class="text-xs font-semibold text-slate-700 mt-1">Pengirim: ${escapeHtml(reporter)}</p>
+                        <p class="text-[11px] text-slate-500 mt-0.5">${formatDateTime(getReportTime(r))}</p>
                     </div>
                     <div class="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
-                        <span>${hasGps ? '🗺️ GPS Terverifikasi' : '⏭️ Tanpa GPS'}</span>
+                        <span>${hasGps ? 'GPS Terverifikasi' : 'Tanpa GPS'}</span>
                         <span class="font-bold text-primary">Lihat Detail →</span>
                     </div>
                 </div>
@@ -1496,8 +2209,8 @@ function renderCorridorBreakdown(data) {
                     <div class="h-2 rounded-full bg-primary transition-all" style="width: ${pct}%"></div>
                 </div>
                 <div class="flex gap-3 text-xs font-semibold text-slate-600">
-                    <span>✅ Aman: ${d.aman || 0}</span>
-                    <span>⚠️ Temuan: ${d.temuan || 0}</span>
+                    <span>Aman: ${d.aman || 0}</span>
+                    <span>Temuan: ${d.temuan || 0}</span>
                 </div>
             </div>
         `;
@@ -1529,8 +2242,8 @@ function renderOfficerBreakdown(data) {
                         <div class="h-1.5 rounded-full bg-emerald-500 transition-all" style="width: ${pct}%"></div>
                     </div>
                     <div class="flex gap-3 text-xs font-semibold text-slate-600 mt-1">
-                        <span>✅ Aman: ${d.aman || 0}</span>
-                        <span>⚠️ Temuan: ${d.temuan || 0}</span>
+                        <span>Aman: ${d.aman || 0}</span>
+                        <span>Temuan: ${d.temuan || 0}</span>
                     </div>
                 </div>
             </div>
@@ -1608,20 +2321,237 @@ function renderAuditTable() {
 }
 
 // ============================================================
-// SETTINGS & BACKUP (SUPER ADMIN ONLY)
+// SETTINGS, PRODUCTION MODE, PRIVACY POLICY & BACKUP (SUPER ADMIN ONLY)
 // ============================================================
 async function loadSettings() {
     if (!AdminState.isSuperAdmin) return;
     renderKoridorList();
+
     try {
-        const result = await apiCall('GET', '/api/settings/system');
-        const info = result?.data || {};
-        document.getElementById('sys-version').textContent = info.version || '2.0.0';
+        const [sysRes, prodRes] = await Promise.all([
+            apiCall('GET', '/api/settings/system'),
+            apiCall('GET', '/api/settings/production'),
+        ]);
+
+        const info = sysRes?.data || {};
+        document.getElementById('sys-version').textContent = info.version || '2.1.0-prod';
+        const envEl = document.getElementById('sys-env');
+        if (envEl) envEl.textContent = (info.node_env || 'production').toUpperCase();
         document.getElementById('sys-database').textContent = info.database || 'SQLite';
         document.getElementById('sys-db-size').textContent = info.dbSize || '-';
         document.getElementById('sys-total-users').textContent = info.totalUsers ?? AdminState.users.length ?? '-';
-    } catch {
-        document.getElementById('sys-total-users').textContent = AdminState.users.length || '-';
+
+        const cfg = prodRes?.data || {};
+        const setVal = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined) el.value = v; };
+        const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = !!v; };
+
+        setChk('cfg-maintenance', cfg.maintenance_mode);
+        setChk('cfg-gps-mandatory', cfg.gps_mandatory !== false);
+        setChk('cfg-foto-mandatory', cfg.foto_mandatory !== false);
+        setVal('cfg-maintenance-msg', cfg.maintenance_message || '');
+        setVal('cfg-retention', cfg.data_retention_days || 365);
+        setVal('cfg-session-hours', cfg.session_timeout_hours || 8);
+        setVal('cfg-login-max', cfg.login_max_attempts || 25);
+        setVal('cfg-company-name', cfg.company_name || 'PT. BANYUMAS RAYA TRANSPORTASI ("Trans Banyumas")');
+        setVal('cfg-pool-address', cfg.pool_address || '');
+        setVal('cfg-pool-phone', cfg.pool_phone || '');
+        setVal('cfg-hr-email', cfg.hr_email || '');
+        setVal('cfg-privacy-title', cfg.privacy_policy_title || '');
+        setVal('cfg-privacy-text', cfg.privacy_policy_text || '');
+        setVal('cfg-max-photos', cfg.max_photos_per_report || 6);
+        setVal('cfg-gps-radius', cfg.gps_radius_meters || 200);
+        setVal('cfg-cuti-quota', cfg.cuti_quota_yearly || 12);
+        setVal('cfg-cuti-max-days', cfg.cuti_max_days || 7);
+        setVal('cfg-shift-pagi-mulai', cfg.shift_pagi_mulai || '07:00');
+        setVal('cfg-shift-pagi-selesai', cfg.shift_pagi_selesai || '19:00');
+        setVal('cfg-shift-malam-mulai', cfg.shift_malam_mulai || '19:00');
+        setVal('cfg-shift-malam-selesai', cfg.shift_malam_selesai || '07:00');
+        setVal('cfg-wa-koordinator', cfg.wa_koordinator || '');
+        setVal('cfg-kota-surat', cfg.kota_surat || 'Purwokerto');
+        setVal('cfg-min-password', cfg.min_password_length || 6);
+        setVal('cfg-default-shift', cfg.default_shift || 'Pagi');
+        setChk('cfg-cuti-approval', cfg.cuti_approval_required !== false);
+
+        const updEl = document.getElementById('cfg-privacy-updated');
+        if (updEl) updEl.textContent = `Diperbarui: ${cfg.privacy_policy_updated || '-'}`;
+
+        const badge = document.getElementById('prod-env-badge');
+        if (badge) {
+            if (cfg.maintenance_mode) {
+                badge.textContent = 'MAINTENANCE MODE AKTIF';
+                badge.className = 'inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-extrabold bg-amber-100 text-amber-800 border border-amber-300 self-start';
+            } else {
+                badge.textContent = 'MODE PRODUCTION AKTIF';
+                badge.className = 'inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-300 self-start';
+            }
+        }
+    } catch (e) {
+        console.warn('Settings load error:', e);
+    }
+}
+
+// ============================================================
+// PROFIL AKUN & UBAH KATA SANDI (ALL ADMIN PANEL ROLES)
+// ============================================================
+async function loadAdminProfile() {
+    if (!AdminState.currentUser) return;
+    let user = AdminState.currentUser;
+
+    try {
+        // Always take identity from the authenticated token, never from another cached account.
+        const res = await apiCall('GET', '/api/auth/me');
+        if (res?.data) {
+            user = res.data;
+            AdminState.currentUser = user;
+            API.setUser(user);
+            setUserInfo();
+            applyRoleUI();
+        }
+    } catch { }
+
+    const nama = user.nama_lengkap || user.username || '-';
+    const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
+
+    setTxt('admin-prof-avatar', nama.charAt(0).toUpperCase());
+    applyAvatarPhotos(user);
+    setTxt('admin-prof-display-nama', nama);
+    setTxt('admin-prof-role-badge', user.role_label || user.role || '-');
+    setTxt('admin-prof-meta', `@${user.username || '-'} • No. ID: ${user.no_id_karyawan || '-'} • ${user.divisi || '-'}`);
+
+    setVal('admin-prof-nama', nama);
+    setVal('admin-prof-noid', user.no_id_karyawan || '');
+    setVal('admin-prof-divisi', user.divisi || '');
+    setVal('admin-prof-jabatan', user.jabatan || user.role_label || '');
+    setVal('admin-prof-nohp', user.no_hp || '');
+    setVal('admin-prof-alamat', user.alamat || '');
+}
+
+async function saveAdminProfile(event) {
+    event.preventDefault();
+    const payload = {
+        nama_lengkap: document.getElementById('admin-prof-nama')?.value.trim() || '',
+        no_id_karyawan: document.getElementById('admin-prof-noid')?.value.trim() || '',
+        divisi: document.getElementById('admin-prof-divisi')?.value.trim() || '',
+        jabatan: document.getElementById('admin-prof-jabatan')?.value.trim() || '',
+        no_hp: document.getElementById('admin-prof-nohp')?.value.trim() || '',
+        alamat: document.getElementById('admin-prof-alamat')?.value.trim() || '',
+    };
+
+    if (!payload.nama_lengkap || !payload.no_id_karyawan) {
+        showToast('Nama lengkap dan No. ID Karyawan wajib diisi.', 'warning');
+        return;
+    }
+
+    try {
+        const res = await apiCall('PUT', '/api/auth/profile', payload);
+        if (res?.data) {
+            API.setUser(res.data);
+            AdminState.currentUser = res.data;
+            setUserInfo();
+            applyRoleUI();
+        }
+        showToast('Profil akun berhasil diperbarui.', 'success');
+        await loadAdminProfile();
+    } catch (err) {
+        showToast(err.message || 'Gagal menyimpan profil.', 'error');
+    }
+}
+
+async function saveAdminChangePassword(event) {
+    event.preventDefault();
+    const lama = document.getElementById('admin-pw-lama')?.value || '';
+    const baru = document.getElementById('admin-pw-baru')?.value || '';
+    const konfirm = document.getElementById('admin-pw-konfirm')?.value || '';
+
+    if (baru !== konfirm) {
+        showToast('Konfirmasi password baru tidak cocok.', 'warning');
+        return;
+    }
+    if (baru.length < 6) {
+        showToast('Password baru minimal 6 karakter.', 'warning');
+        return;
+    }
+
+    try {
+        await apiCall('PUT', '/api/auth/change-password', { oldPassword: lama, newPassword: baru });
+        showToast('Password berhasil diperbarui.', 'success');
+        ['admin-pw-lama', 'admin-pw-baru', 'admin-pw-konfirm'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.value = '';
+            resetPasswordField(id);
+        });
+    } catch (err) {
+        showToast(err.message || 'Gagal mengganti password.', 'error');
+    }
+}
+
+async function saveProductionSettings(event) {
+    event.preventDefault();
+    if (!AdminState.isSuperAdmin) return;
+
+    const payload = {
+        environment: 'production',
+        maintenance_mode: !!document.getElementById('cfg-maintenance')?.checked,
+        gps_mandatory: !!document.getElementById('cfg-gps-mandatory')?.checked,
+        foto_mandatory: !!document.getElementById('cfg-foto-mandatory')?.checked,
+        maintenance_message: document.getElementById('cfg-maintenance-msg')?.value.trim() || '',
+        data_retention_days: Number(document.getElementById('cfg-retention')?.value) || 365,
+        session_timeout_hours: Number(document.getElementById('cfg-session-hours')?.value) || 8,
+        login_max_attempts: Number(document.getElementById('cfg-login-max')?.value) || 25,
+        company_name: document.getElementById('cfg-company-name')?.value.trim() || '',
+        pool_address: document.getElementById('cfg-pool-address')?.value.trim() || '',
+        pool_phone: document.getElementById('cfg-pool-phone')?.value.trim() || '',
+        hr_email: document.getElementById('cfg-hr-email')?.value.trim() || '',
+        privacy_policy_title: document.getElementById('cfg-privacy-title')?.value.trim() || '',
+        privacy_policy_text: document.getElementById('cfg-privacy-text')?.value.trim() || '',
+        max_photos_per_report: Number(document.getElementById('cfg-max-photos')?.value) || 6,
+        gps_radius_meters: Number(document.getElementById('cfg-gps-radius')?.value) || 200,
+        cuti_quota_yearly: Number(document.getElementById('cfg-cuti-quota')?.value) || 12,
+        cuti_max_days: Number(document.getElementById('cfg-cuti-max-days')?.value) || 7,
+        shift_pagi_mulai: document.getElementById('cfg-shift-pagi-mulai')?.value || '07:00',
+        shift_pagi_selesai: document.getElementById('cfg-shift-pagi-selesai')?.value || '19:00',
+        shift_malam_mulai: document.getElementById('cfg-shift-malam-mulai')?.value || '19:00',
+        shift_malam_selesai: document.getElementById('cfg-shift-malam-selesai')?.value || '07:00',
+        wa_koordinator: document.getElementById('cfg-wa-koordinator')?.value.trim() || '',
+        kota_surat: document.getElementById('cfg-kota-surat')?.value.trim() || 'Purwokerto',
+        min_password_length: Number(document.getElementById('cfg-min-password')?.value) || 6,
+        default_shift: document.getElementById('cfg-default-shift')?.value || 'Pagi',
+        cuti_approval_required: !!document.getElementById('cfg-cuti-approval')?.checked,
+    };
+
+    try {
+        await apiCall('PUT', '/api/settings/production', payload);
+        showToast('Pengaturan Mode Production & Kebijakan Privasi berhasil disimpan!', 'success');
+        await loadSettings();
+    } catch (err) {
+        showToast(err.message || 'Gagal menyimpan pengaturan production', 'error');
+    }
+}
+
+async function resetProductionMode() {
+    if (!AdminState.isSuperAdmin) return;
+
+    const first = await showConfirmDialog(
+        'Reset Awal Mode Production',
+        'Tindakan ini menghapus seluruh laporan, foto, cuti, role tambahan, dan akun selain Super Admin. Akun Super Admin yang sedang login tetap dipertahankan.',
+        'Lanjutkan',
+        'bg-red-600 hover:bg-red-700'
+    );
+    if (!first) return;
+
+    const phrase = prompt('Ketik RESET untuk mengonfirmasi penghapusan permanen:');
+    if (String(phrase || '').trim().toUpperCase() !== 'RESET') {
+        showToast('Reset dibatalkan. Konfirmasi tidak cocok.', 'warning');
+        return;
+    }
+
+    try {
+        const res = await apiCall('POST', '/api/settings/reset-production', {});
+        showToast(res.message || 'Mode Production berhasil direset.', 'success');
+        setTimeout(() => window.location.reload(), 1200);
+    } catch (err) {
+        showToast(err.message || 'Gagal mereset mode production.', 'error');
     }
 }
 
@@ -1683,8 +2613,11 @@ async function backupDatabase() {
         if (token && token.startsWith('offline-demo-token-')) {
             const payload = {
                 exportedAt: new Date().toISOString(),
+                mode: 'production',
                 users: API.DemoStore.read(API.DemoStore.KEYS.USERS),
                 reports: API.DemoStore.read(API.DemoStore.KEYS.REPORTS),
+                cutis: API.DemoStore.read(API.DemoStore.KEYS.CUTI),
+                productionConfig: API.DemoStore.read(API.DemoStore.KEYS.PROD),
                 auditLogs: API.DemoStore.read(API.DemoStore.KEYS.AUDIT),
             };
             const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -1750,16 +2683,26 @@ function exportReportsCSV() {
 
 function exportStatsCSV() {
     const bulan = document.getElementById('stats-month')?.value || '';
-    const total = document.getElementById('stats-total')?.textContent || '0';
-    const aman = document.getElementById('stats-aman')?.textContent || '0';
-    const temuan = document.getElementById('stats-temuan')?.textContent || '0';
-    downloadCSV(['Bulan', 'Total Laporan', 'Aman', 'Temuan'], [[bulan, total, aman, temuan]], `statistik-${bulan || 'all'}.csv`);
-    showToast('Statistik berhasil di-export!', 'success');
+    const tbody = document.getElementById('stats-unified-table-body');
+    const trs = tbody ? Array.from(tbody.querySelectorAll('tr')) : [];
+
+    if (trs.length && !trs[0].textContent.includes('Belum ada data')) {
+        const headers = ['No', 'Nama Petugas & No ID', 'Koridor', 'Total Patroli', 'Aman / Temuan', 'Cuti/Izin Disetujui', 'Total Hari Off'];
+        const rows = trs.map(tr => Array.from(tr.querySelectorAll('td')).map(td => td.innerText.replace(/\s+/g, ' ').trim()));
+        downloadCSV(headers, rows, `rekap-bulanan-security-${bulan || 'all'}.csv`);
+    } else {
+        const total = document.getElementById('stats-total')?.textContent || '0';
+        const aman = document.getElementById('stats-aman')?.textContent || '0';
+        const temuan = document.getElementById('stats-temuan')?.textContent || '0';
+        const cutiAcc = document.getElementById('stats-cuti-acc')?.textContent || '0';
+        downloadCSV(['Bulan', 'Total Patroli', 'Aman', 'Temuan', 'Cuti/Izin Disetujui'], [[bulan, total, aman, temuan, cutiAcc]], `rekap-bulanan-${bulan || 'all'}.csv`);
+    }
+    showToast('Rekapitulasi bulanan berhasil di-export CSV!', 'success');
 }
 
 function downloadCSV(headers, rows, filename) {
     const BOM = '\uFEFF';
-    const csv = BOM + [headers.join(','), ...rows.map(row => row.map(cell => `"${cell}"`).join(','))].join('\n');
+    const csv = BOM + [headers.join(','), ...rows.map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(','))].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -1776,7 +2719,9 @@ function shareStatsWA() {
     const total = document.getElementById('stats-total')?.textContent || '0';
     const aman = document.getElementById('stats-aman')?.textContent || '0';
     const temuan = document.getElementById('stats-temuan')?.textContent || '0';
-    const message = `📊 *REKAP PATROLI KEAMANAN*\n🏢 PT Trans Banyumas\n📅 Periode: ${bulan}\n\n📋 Total Laporan: ${total}\n✅ Aman: ${aman}\n⚠️ Temuan: ${temuan}\n\n_Panel Admin Security Trans Banyumas_`;
+    const cutiAcc = document.getElementById('stats-cuti-acc')?.textContent || '0';
+    const cutiHari = document.getElementById('stats-cuti-hari')?.textContent || '0 hari';
+    const message = `📊 *REKAP BULANAN PATROLI & ABSENSI SECURITY*\n🏢 PT. Banyumas Raya Transportasi ("Trans Banyumas")\n📅 Periode: ${bulan}\n\n📋 Total Laporan Patroli: ${total}\n✅ Kondisi Aman: ${aman}\n⚠️ Temuan Lapangan: ${temuan}\n🗓️ Cuti/Izin Disetujui: ${cutiAcc} (${cutiHari})\n\n_Pool Terpadu Jl. Sultan Agung No. 11 Purwokerto_`;
     window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, '_blank');
 }
 
@@ -1787,7 +2732,7 @@ function populatePetugasFilter() {
     select.innerHTML = '';
     if (firstOption) select.appendChild(firstOption);
 
-    const securityUsers = AdminState.users.filter(u => u.role === 'security');
+    const securityUsers = AdminState.users.filter(u => u.role !== 'super_admin' && AdminState.permissions?.[u.role]?.dashboard_type !== 'admin_panel');
     securityUsers.forEach(u => {
         const opt = document.createElement('option');
         opt.value = u.id || u._id || u.username;

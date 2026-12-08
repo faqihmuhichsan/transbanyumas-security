@@ -1,7 +1,7 @@
 /**
  * User management routes
- * - Write operations (Create/Edit/Delete/Reset Password/Toggle Active): super_admin ONLY
- * - Read Security roster: admin (security role only) & super_admin (all roles)
+ * - Write operations (Create/Edit/Delete/Reset Password/Toggle Active): Super Admin ONLY
+ * - Read field officer roster: Admin Panel monitoring roles (non-admin-panel users only) & Super Admin (all users)
  */
 const express = require('express');
 const { validationResult } = require('express-validator');
@@ -10,26 +10,43 @@ const router = express.Router();
 const User = require('../models/User');
 const { hashPassword } = require('../utils/hash');
 const { auditLog } = require('../utils/logger');
+const { getRolePermissionsMap, hasPermission, isAdminPanelRole } = require('../utils/permissions');
 const authenticate = require('../middleware/auth');
-const { requireRole } = require('../middleware/role');
+const { requireRole, requireAdminPanel } = require('../middleware/role');
 const { createUserRules, updateUserRules } = require('../middleware/validator');
 
 router.use(authenticate);
 
 /**
  * GET /api/users
- * - super_admin: sees all users (super_admin, admin, security)
- * - admin: sees ONLY security officers (read-only monitoring)
+ * - super_admin (manage_users): sees all users across all configured roles
+ * - other admin_panel roles: sees ONLY non-admin-panel (field/security) officers (read-only)
  */
-router.get('/', requireRole('super_admin', 'admin'), (req, res) => {
+router.get('/', requireAdminPanel(), (req, res) => {
   const { page = 1, limit = 100, search, role } = req.query;
-  const effectiveRole = req.user.role === 'admin' ? 'security' : role;
+  const canManageAll = req.user.role === 'super_admin' || hasPermission(req.user, 'manage_users');
 
+  if (canManageAll) {
+    const result = User.findAll({
+      page: parseInt(page, 10) || 1,
+      limit: parseInt(limit, 10) || 100,
+      search,
+      role,
+    });
+    return res.json({ success: true, ...result });
+  }
+
+  const roleMap = getRolePermissionsMap();
+  const fieldRoles = Object.entries(roleMap)
+    .filter(([, cfg]) => cfg.dashboard_type !== 'admin_panel')
+    .map(([k]) => k);
+
+  const allowedRoles = role ? (fieldRoles.includes(role) ? [role] : []) : fieldRoles;
   const result = User.findAll({
     page: parseInt(page, 10) || 1,
     limit: parseInt(limit, 10) || 100,
     search,
-    role: effectiveRole,
+    roles: allowedRoles,
   });
 
   res.json({ success: true, ...result });
@@ -37,17 +54,17 @@ router.get('/', requireRole('super_admin', 'admin'), (req, res) => {
 
 /**
  * GET /api/users/:id
- * Get user detail
  */
-router.get('/:id', requireRole('super_admin', 'admin'), (req, res) => {
+router.get('/:id', requireAdminPanel(), (req, res) => {
   const user = User.findById(parseInt(req.params.id, 10));
 
   if (!user) {
     return res.status(404).json({ success: false, message: 'User tidak ditemukan.' });
   }
 
-  if (req.user.role === 'admin' && user.role !== 'security') {
-    return res.status(403).json({ success: false, message: 'Akses ditolak. Admin hanya dapat melihat data petugas security.' });
+  const canManageAll = req.user.role === 'super_admin' || hasPermission(req.user, 'manage_users');
+  if (!canManageAll && isAdminPanelRole(user.role)) {
+    return res.status(403).json({ success: false, message: 'Akses ditolak. Anda hanya dapat melihat data petugas lapangan.' });
   }
 
   res.json({ success: true, data: user });
@@ -58,7 +75,6 @@ router.get('/:id', requireRole('super_admin', 'admin'), (req, res) => {
  * Create a new user (super_admin only)
  */
 router.post('/', requireRole('super_admin'), (req, _res, next) => {
-  // Normalize camelCase / snake_case fields before validation
   if (req.body.nama && !req.body.nama_lengkap) req.body.nama_lengkap = req.body.nama;
   if (req.body.noHp !== undefined && req.body.no_hp === undefined) req.body.no_hp = req.body.noHp;
   if (req.body.koridor !== undefined && req.body.koridor_default === undefined) req.body.koridor_default = req.body.koridor;
@@ -73,7 +89,18 @@ router.post('/', requireRole('super_admin'), (req, _res, next) => {
     });
   }
 
-  const { username, password, nama_lengkap, role, no_hp, koridor_default } = req.body;
+  const {
+    username, password, nama_lengkap, role,
+    no_id_karyawan, divisi, jabatan, no_hp, koridor_default, shift_default,
+  } = req.body;
+
+  const roleMap = getRolePermissionsMap();
+  if (!roleMap[role]) {
+    return res.status(400).json({
+      success: false,
+      message: `Role "${role}" belum terdaftar. Buat role tersebut terlebih dahulu di menu Kelola Role & Hak Akses.`,
+    });
+  }
 
   const existing = User.findByUsername(username);
   if (existing) {
@@ -81,15 +108,19 @@ router.post('/', requireRole('super_admin'), (req, _res, next) => {
   }
 
   const password_hash = hashPassword(password);
-  const user = User.create({ username, password_hash, nama_lengkap, role, no_hp, koridor_default });
+  const user = User.create({
+    username, password_hash, nama_lengkap, role,
+    no_id_karyawan, divisi, jabatan, no_hp, koridor_default, shift_default,
+  });
 
   auditLog({
     userId: req.user.id,
     action: 'CREATE_USER',
     targetTable: 'users',
     targetId: user.id,
-    detail: { username, role: role || 'security' },
+    detail: { username, role },
     ipAddress: req.ip,
+    userAgent: req.headers['user-agent'],
   });
 
   res.status(201).json({
@@ -101,7 +132,7 @@ router.post('/', requireRole('super_admin'), (req, _res, next) => {
 
 /**
  * PUT /api/users/:id
- * Update user (super_admin only)
+ * Update user and optionally update password (super_admin only)
  */
 router.put('/:id', requireRole('super_admin'), (req, _res, next) => {
   if (req.body.nama && !req.body.nama_lengkap) req.body.nama_lengkap = req.body.nama;
@@ -125,27 +156,44 @@ router.put('/:id', requireRole('super_admin'), (req, _res, next) => {
     return res.status(404).json({ success: false, message: 'User tidak ditemukan.' });
   }
 
-  const { nama_lengkap, role, no_hp, koridor_default } = req.body;
+  const { nama_lengkap, role, password, no_id_karyawan, divisi, jabatan, no_hp, koridor_default, shift_default } = req.body;
+
+  if (role) {
+    const roleMap = getRolePermissionsMap();
+    if (!roleMap[role]) {
+      return res.status(400).json({
+        success: false,
+        message: `Role "${role}" tidak ditemukan.`,
+      });
+    }
+  }
 
   // Prevent demoting the last active super_admin
   if (existing.role === 'super_admin' && role && role !== 'super_admin' && User.countSuperAdmins() <= 1) {
     return res.status(400).json({ success: false, message: 'Tidak dapat menurunkan role Super Admin terakhir.' });
   }
 
-  const updated = User.update(id, { nama_lengkap, role, no_hp, koridor_default });
+  const updated = User.update(id, { nama_lengkap, role, no_id_karyawan, divisi, jabatan, no_hp, koridor_default, shift_default });
+
+  let passwordChanged = false;
+  if (password && String(password).length >= 6) {
+    User.updatePassword(id, hashPassword(String(password)));
+    passwordChanged = true;
+  }
 
   auditLog({
     userId: req.user.id,
     action: 'UPDATE_USER',
     targetTable: 'users',
     targetId: id,
-    detail: { username: existing.username, nama_lengkap, role, no_hp, koridor_default },
+    detail: { username: existing.username, nama_lengkap, role, no_hp, koridor_default, passwordChanged },
     ipAddress: req.ip,
+    userAgent: req.headers['user-agent'],
   });
 
   res.json({
     success: true,
-    message: 'User berhasil diperbarui.',
+    message: passwordChanged ? 'Data user & password baru berhasil diperbarui.' : 'User berhasil diperbarui.',
     data: updated,
   });
 });
@@ -182,6 +230,7 @@ router.delete('/:id', requireRole('super_admin'), (req, res) => {
     targetId: id,
     detail: { username: existing.username, role: existing.role },
     ipAddress: req.ip,
+    userAgent: req.headers['user-agent'],
   });
 
   res.json({
@@ -217,6 +266,7 @@ router.put('/:id/reset-password', requireRole('super_admin'), (req, res) => {
     targetId: id,
     detail: { username: existing.username },
     ipAddress: req.ip,
+    userAgent: req.headers['user-agent'],
   });
 
   res.json({
@@ -254,6 +304,7 @@ router.put('/:id/toggle-active', requireRole('super_admin'), (req, res) => {
     targetId: id,
     detail: { username: existing.username, is_active: updated.is_active },
     ipAddress: req.ip,
+    userAgent: req.headers['user-agent'],
   });
 
   res.json({
