@@ -56,6 +56,7 @@ function serializeUserProfile(user) {
     shift_default: user.shift_default || 'Pagi',
     alamat: user.alamat || '',
     foto_profil: user.foto_profil || '',
+    must_change_password: Boolean(user.must_change_password),
     is_active: user.is_active,
   };
 }
@@ -245,6 +246,7 @@ router.put('/change-password', authenticate, (req, _res, next) => {
 
   const newHash = hashPassword(password_baru);
   User.updatePassword(req.user.id, newHash);
+  User.setMustChangePassword(req.user.id, 0);
 
   auditLog({
     userId: req.user.id,
@@ -254,7 +256,11 @@ router.put('/change-password', authenticate, (req, _res, next) => {
     ipAddress: req.ip,
   });
 
-  res.json({ success: true, message: 'Password berhasil diubah.' });
+  res.json({
+    success: true,
+    message: 'Password berhasil diubah.',
+    data: { must_change_password: false },
+  });
 });
 
 module.exports = router;

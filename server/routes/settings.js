@@ -89,6 +89,19 @@ router.get('/public-policy', (_req, res) => {
 router.use(authenticate);
 
 /**
+ * GET /api/settings/reset-password
+ * Default temporary password used by Super Admin / Admin saat reset sandi akun.
+ * Hanya role Panel Admin yang boleh membacanya (tidak pernah diekspos ke publik).
+ */
+router.get('/reset-password', requireAdminPanel(), (_req, res) => {
+  const cfg = { ...db.DEFAULT_PRODUCTION_CONFIG, ...getSetting('production_config', {}) };
+  res.json({
+    success: true,
+    data: { default_password: cfg.reset_password_default || 'Banyumas#2026' },
+  });
+});
+
+/**
  * Koridor Master
  */
 router.get('/koridor', (_req, res) => {
@@ -406,6 +419,9 @@ router.put('/production', requireRole('super_admin'), (req, res) => {
     login_max_attempts: Number(b.login_max_attempts) || current.login_max_attempts || 25,
     data_retention_days: Number(b.data_retention_days) || current.data_retention_days || 365,
     min_password_length: Number(b.min_password_length) || current.min_password_length || 6,
+    reset_password_default: (b.reset_password_default && String(b.reset_password_default).trim().length >= 6)
+      ? String(b.reset_password_default).trim()
+      : (current.reset_password_default || 'Banyumas#2026'),
     default_shift: b.default_shift || current.default_shift || 'Pagi',
     cuti_approval_required: typeof b.cuti_approval_required === 'boolean' ? b.cuti_approval_required : current.cuti_approval_required !== false,
     privacy_policy_title: b.privacy_policy_title !== undefined ? String(b.privacy_policy_title).trim() : current.privacy_policy_title,

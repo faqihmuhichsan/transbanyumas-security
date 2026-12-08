@@ -507,6 +507,11 @@ async function simpanGantiPassword(e) {
       if (el) el.value = '';
       resetPasswordField(id);
     });
+    const cached = API.getUser();
+    if (cached) {
+      cached.must_change_password = false;
+      API.setUser(cached);
+    }
   } catch (err) {
     showToast(err.message || 'Gagal mengganti password.', 'err');
   }
@@ -603,4 +608,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   await syncPublicPolicyConfig();
   renderCekItems();
   showPage('home');
+
+  if (user.must_change_password) {
+    showToast('Sandi Anda masih sandi sementara dari admin. Silakan ganti sekarang di menu Profil.', 'warn', 8000);
+    showPage('profil');
+    setTimeout(() => document.getElementById('pwLama')?.focus(), 400);
+  }
 });

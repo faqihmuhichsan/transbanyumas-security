@@ -77,6 +77,7 @@ const DEFAULT_PRODUCTION_CONFIG = {
   login_max_attempts: 25,
   data_retention_days: 365,
   min_password_length: 6,
+  reset_password_default: 'Banyumas#2026',
   default_shift: 'Pagi',
   cuti_approval_required: true,
   privacy_policy_title: 'Kebijakan Privasi & Tata Kelola Data Operasional Security Trans Banyumas',
@@ -101,6 +102,7 @@ function runSafeMigrations() {
     ['shift_default', "TEXT DEFAULT 'Pagi'"],
     ['alamat', 'TEXT'],
     ['foto_profil', 'TEXT'],
+    ['must_change_password', 'INTEGER DEFAULT 0'],
   ];
   for (const [col, def] of userAdditions) {
     if (!userCols.has(col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} ${def}`);
@@ -127,17 +129,19 @@ function runSafeMigrations() {
           shift_default TEXT DEFAULT 'Pagi',
           alamat TEXT,
           foto_profil TEXT,
+          must_change_password INTEGER DEFAULT 0,
           is_active INTEGER DEFAULT 1,
           created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
           updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
         );
         INSERT INTO users_new (
           id, username, password_hash, nama_lengkap, role, no_id_karyawan, divisi, jabatan,
-          no_hp, koridor_default, shift_default, alamat, foto_profil, is_active, created_at, updated_at
+          no_hp, koridor_default, shift_default, alamat, foto_profil, must_change_password, is_active, created_at, updated_at
         )
         SELECT
           id, username, password_hash, nama_lengkap, role, no_id_karyawan, divisi, jabatan,
-          no_hp, koridor_default, shift_default, alamat, foto_profil, is_active, created_at, updated_at
+          no_hp, koridor_default, shift_default, alamat, foto_profil,
+          COALESCE(must_change_password, 0), is_active, created_at, updated_at
         FROM users;
         DROP TABLE users;
         ALTER TABLE users_new RENAME TO users;

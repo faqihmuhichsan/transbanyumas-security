@@ -11,6 +11,8 @@
 const AdminState = {
     currentUser: null,
     isSuperAdmin: false,
+    isAdminPanel: false,
+    resetPasswordDefault: '',
     permissions: null,
     currentPage: 'dashboard',
     users: [],
@@ -55,6 +57,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         } catch { }
 
         AdminState.isSuperAdmin = AdminState.currentUser?.role === 'super_admin';
+        AdminState.isAdminPanel = AdminState.isSuperAdmin || AdminState.currentUser?.dashboard_type === 'admin_panel';
 
         setCurrentDate();
         setUserInfo();
@@ -72,6 +75,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         applyRoleUI();
 
         navigateTo('dashboard');
+
+        if (AdminState.currentUser?.must_change_password) {
+            showToast('Sandi Anda masih sandi sementara. Wajib menggantinya sekarang di menu Profil & Ubah Sandi.', 'warning', 8000);
+            navigateTo('profile');
+        }
     } catch (err) {
         console.error('Init error:', err);
         showToast('Gagal memuat dashboard admin', 'error');
@@ -84,7 +92,7 @@ function checkAdminAuth() {
         const user = Auth.checkAuth('admin_panel');
         return !!user;
     }
-    const token = localStorage.getItem('tb_token') || localStorage.getItem('token');
+    const token = API.getToken();
     if (!token) {
         window.location.href = 'index.html';
         return false;
@@ -1108,9 +1116,14 @@ function renderUsersTable() {
             `;
         } else {
             const waNumber = noHp ? noHp.replace(/^0/, '62').replace(/\D/g, '') : '';
-            actionCellHtml = waNumber
+            const waBtn = waNumber
                 ? `<a href="https://wa.me/${waNumber}" target="_blank" class="inline-flex items-center px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-bold">WA Petugas</a>`
-                : '<span class="text-xs text-slate-400">Read-Only</span>';
+                : '';
+            const canReset = AdminState.isAdminPanel && u.role !== 'super_admin';
+            const resetBtn = canReset
+                ? `<button onclick="openResetPasswordModal('${uid}', '${escapeHtml(nama)}')" class="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 text-[11px] font-bold transition-colors">Reset Sandi</button>`
+                : '';
+            actionCellHtml = `<div class="flex flex-wrap items-center justify-center gap-1">${resetBtn}${waBtn}${!canReset && !waBtn ? '<span class="text-xs text-slate-400">Read-Only</span>' : ''}</div>`;
         }
 
         return `
@@ -1294,13 +1307,50 @@ async function deleteUser(userId, userName) {
     }
 }
 
-function openResetPasswordModal(userId, userName) {
-    if (!AdminState.isSuperAdmin) return;
+function canResetUserPassword(targetRole) {
+    if (AdminState.isSuperAdmin) return true;
+    return AdminState.isAdminPanel && targetRole !== 'super_admin';
+}
+
+async function loadResetPasswordDefault(force = false) {
+    if (AdminState.resetPasswordDefault && !force) return AdminState.resetPasswordDefault;
+    try {
+        const res = await apiCall('GET', '/api/settings/reset-password');
+        AdminState.resetPasswordDefault = res?.data?.default_password || 'Banyumas#2026';
+    } catch {
+        AdminState.resetPasswordDefault = AdminState.resetPasswordDefault || 'Banyumas#2026';
+    }
+    return AdminState.resetPasswordDefault;
+}
+
+function toggleResetDefaultPassword() {
+    const useDefault = !!document.getElementById('reset-use-default')?.checked;
+    document.getElementById('reset-manual-fields')?.classList.toggle('hidden', useDefault);
+    ['reset-password', 'reset-password-confirm'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.disabled = useDefault;
+    });
+}
+
+async function openResetPasswordModal(userId, userName) {
+    if (!AdminState.isAdminPanel && !AdminState.isSuperAdmin) return;
+    const target = AdminState.users.find(u => String(u.id) === String(userId));
+    if (!canResetUserPassword(target?.role || 'security')) {
+        showToast('Hanya Super Admin yang dapat mereset sandi akun Super Admin.', 'warning');
+        return;
+    }
     document.getElementById('reset-user-id').value = userId;
     document.getElementById('reset-user-name').textContent = userName;
     document.getElementById('reset-password').value = '';
     document.getElementById('reset-password-confirm').value = '';
+    const useDefaultEl = document.getElementById('reset-use-default');
+    if (useDefaultEl) useDefaultEl.checked = true;
+    const defEl = document.getElementById('reset-default-value');
+    if (defEl) defEl.textContent = 'Memuat…';
+    toggleResetDefaultPassword();
     document.getElementById('modal-reset-password').classList.remove('hidden');
+    const def = await loadResetPasswordDefault();
+    if (defEl) defEl.textContent = def;
 }
 
 function closeResetPasswordModal() {
@@ -1310,22 +1360,28 @@ function closeResetPasswordModal() {
 async function submitResetPassword(event) {
     event.preventDefault();
     const userId = document.getElementById('reset-user-id').value;
+    const useDefault = !!document.getElementById('reset-use-default')?.checked;
     const password = document.getElementById('reset-password').value;
     const confirmPassword = document.getElementById('reset-password-confirm').value;
 
-    if (password !== confirmPassword) {
-        showToast('Konfirmasi password tidak cocok', 'warning');
-        return;
-    }
-    if (password.length < 6) {
-        showToast('Password minimal 6 karakter', 'warning');
-        return;
+    if (!useDefault) {
+        if (password !== confirmPassword) {
+            showToast('Konfirmasi password tidak cocok', 'warning');
+            return;
+        }
+        if (password.length < 6) {
+            showToast('Password minimal 6 karakter', 'warning');
+            return;
+        }
     }
 
     try {
-        await apiCall('PUT', `/api/users/${userId}/reset-password`, { password });
-        showToast('Password berhasil direset!', 'success');
+        const payload = useDefault ? { use_default_password: true } : { password };
+        const res = await apiCall('PUT', `/api/users/${userId}/reset-password`, payload);
+        const tempPassword = res?.data?.temporary_password || password || await loadResetPasswordDefault(true);
+        showToast(`Sandi sementara berhasil dibuat: ${tempPassword} — petugas wajib menggantinya setelah login.`, 'success', 9000);
         closeResetPasswordModal();
+        await loadUsers();
     } catch (err) {
         showToast(err.message || 'Gagal reset password', 'error');
     }
@@ -1396,6 +1452,7 @@ function filterReports() {
 
     AdminState.reportsPage = 1;
     renderReportsTable();
+    renderReportsPrintDoc();
 }
 
 function renderReportsTable() {
@@ -2074,9 +2131,18 @@ async function loadStats() {
         if (elCutiAcc) elCutiAcc.textContent = cutiRekap.disetujui ?? 0;
         if (elCutiHari) elCutiHari.textContent = `${cutiRekap.totalHariDisetujui ?? 0} hari total (${cutiRekap.menunggu ?? 0} menunggu)`;
 
-        renderStatsUnifiedTable(stats.perPetugas || stats.byUser || [], cutiRekap.byPemohon || []);
+        const unifiedRows = renderStatsUnifiedTable(stats.perPetugas || stats.byUser || [], cutiRekap.byPemohon || []);
         renderCorridorBreakdown(stats.perKoridor || stats.byKoridor || []);
         renderOfficerBreakdown(stats.perPetugas || stats.byUser || []);
+
+        AdminState.statsPrint = {
+            bulan,
+            stats,
+            cutiRekap,
+            rows: unifiedRows || [],
+            corridors: stats.perKoridor || stats.byKoridor || [],
+        };
+        renderStatsPrintDoc();
 
         const allReports = Array.isArray(reportsRes?.data) ? reportsRes.data : AdminState.reports;
         AdminState.reports = allReports;
@@ -2125,7 +2191,7 @@ function renderStatsUnifiedTable(patrolOfficers, cutiOfficers) {
     const rows = Object.values(map);
     if (!rows.length) {
         tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-8 text-center text-slate-400">Belum ada data petugas pada periode ini</td></tr>';
-        return;
+        return [];
     }
 
     tbody.innerHTML = rows.map((r, i) => `
@@ -2144,6 +2210,8 @@ function renderStatsUnifiedTable(patrolOfficers, cutiOfficers) {
             <td class="px-4 py-3 text-sm font-extrabold text-center text-slate-800">${r.cuti_hari} Hari</td>
         </tr>
     `).join('');
+
+    return rows;
 }
 
 function renderStatsPhotoGallery(reports) {
@@ -2369,6 +2437,7 @@ async function loadSettings() {
         setVal('cfg-wa-koordinator', cfg.wa_koordinator || '');
         setVal('cfg-kota-surat', cfg.kota_surat || 'Purwokerto');
         setVal('cfg-min-password', cfg.min_password_length || 6);
+        setVal('cfg-reset-password', cfg.reset_password_default || 'Banyumas#2026');
         setVal('cfg-default-shift', cfg.default_shift || 'Pagi');
         setChk('cfg-cuti-approval', cfg.cuti_approval_required !== false);
 
@@ -2481,6 +2550,11 @@ async function saveAdminChangePassword(event) {
             if (el) el.value = '';
             resetPasswordField(id);
         });
+        const cached = API.getUser();
+        if (cached) {
+            cached.must_change_password = false;
+            API.setUser(cached);
+        }
     } catch (err) {
         showToast(err.message || 'Gagal mengganti password.', 'error');
     }
@@ -2516,6 +2590,7 @@ async function saveProductionSettings(event) {
         wa_koordinator: document.getElementById('cfg-wa-koordinator')?.value.trim() || '',
         kota_surat: document.getElementById('cfg-kota-surat')?.value.trim() || 'Purwokerto',
         min_password_length: Number(document.getElementById('cfg-min-password')?.value) || 6,
+        reset_password_default: document.getElementById('cfg-reset-password')?.value.trim() || 'Banyumas#2026',
         default_shift: document.getElementById('cfg-default-shift')?.value || 'Pagi',
         cuti_approval_required: !!document.getElementById('cfg-cuti-approval')?.checked,
     };
@@ -2754,6 +2829,288 @@ function populateAuditUserFilter() {
         opt.textContent = `${u.nama_lengkap || u.nama || u.username} (${u.role})`;
         select.appendChild(opt);
     });
+}
+
+// ============================================================
+// DOKUMEN RESMI CETAK — LAPORAN & REKAPITULASI BULANAN
+// ============================================================
+function adminDocPeriode(bulan) {
+    if (!bulan) return '-';
+    const d = new Date(`${bulan}-01T00:00:00`);
+    if (isNaN(d.getTime())) return bulan;
+    return d.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+}
+
+function adminDocKop() {
+    const policy = window.APP_POLICY || {};
+    return `
+        <div class="doc-kop">
+            <img src="assets/img/logo-transbanyumas.png" alt="Logo PT. Banyumas Raya Transportasi">
+            <div class="doc-kop-text">
+                <p class="doc-pt">PT. Banyumas Raya Transportasi</p>
+                <p class="doc-pt-sub">"Trans Banyumas"</p>
+                <p class="doc-addr">${escapeHtml(policy.pool_address || 'POOL TERPADU : JALAN SULTAN AGUNG NO. 11 KEL. KARANGKLESEM, PURWOKERTO')}</p>
+                <p class="doc-addr">Telp. ${escapeHtml(policy.pool_phone || '081353297288')} &bull; Email : ${escapeHtml(policy.hr_email || 'hrbanyumasraya@gmail.com')}</p>
+            </div>
+        </div>
+        <div class="doc-rule"></div>`;
+}
+
+function adminDocSign(namaPembuat) {
+    const dicetak = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+    return `
+        <p class="doc-sign-date">Purwokerto, ${escapeHtml(dicetak)}</p>
+        <table class="doc-sign">
+            <tr>
+                <td>
+                    <p>Dibuat oleh,</p>
+                    <p>Admin Security</p>
+                    <div class="space"></div>
+                    <p class="name">${escapeHtml(namaPembuat || 'Admin Security')}</p>
+                </td>
+                <td>
+                    <p>Diperiksa oleh,</p>
+                    <p>Kepala Unit Security</p>
+                    <div class="space"></div>
+                    <p>(...........................................)</p>
+                </td>
+                <td>
+                    <p>Disetujui oleh,</p>
+                    <p>HRD / Kepala Operasional</p>
+                    <div class="space"></div>
+                    <p>(...........................................)</p>
+                </td>
+            </tr>
+        </table>`;
+}
+
+function adminDocFooter(text) {
+    return `
+        <div class="doc-footer">
+            <span>${escapeHtml(text)}</span>
+            <span>Dokumen dihasilkan otomatis oleh Sistem Patroli Security</span>
+        </div>`;
+}
+
+function renderStatsPrintDoc() {
+    const area = document.getElementById('statsPrintArea');
+    if (!area) return;
+    const d = AdminState.statsPrint;
+    if (!d) { area.innerHTML = ''; return; }
+
+    const { bulan, stats, cutiRekap, rows, corridors } = d;
+    const [tahun, bln] = String(bulan || '').split('-');
+    const periode = adminDocPeriode(bulan);
+    const dicetak = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+    const total = stats.total ?? 0;
+    const aman = stats.aman ?? 0;
+    const temuan = stats.temuan ?? 0;
+    const pct = n => total ? `${Math.round((n / total) * 100)}%` : '0%';
+    const namaPembuat = AdminState.currentUser?.nama_lengkap || AdminState.currentUser?.username || 'Admin Security';
+
+    const petugasRows = (rows || []).length ? rows.map((r, i) => `
+        <tr>
+            <td class="c">${i + 1}</td>
+            <td>${escapeHtml(r.nama)}</td>
+            <td class="c">${escapeHtml(r.no_id)}</td>
+            <td>${escapeHtml(r.koridor)}</td>
+            <td class="c">${r.patroli_total || 0}</td>
+            <td class="c">${r.patroli_aman || 0}</td>
+            <td class="c">${r.patroli_temuan || 0}</td>
+            <td class="c">${r.cuti_acc || 0}x</td>
+            <td class="c">${r.cuti_hari || 0} hari</td>
+        </tr>`).join('') : '<tr><td colspan="9" class="doc-empty">Belum ada data petugas pada periode ini.</td></tr>';
+
+    const koridorRows = (corridors || []).length ? corridors.map((c, i) => `
+        <tr>
+            <td class="c">${i + 1}</td>
+            <td>${escapeHtml(c.koridor || c.nama || '-')}</td>
+            <td class="c">${c.total || 0}</td>
+            <td class="c">${c.aman || 0}</td>
+            <td class="c">${c.temuan || 0}</td>
+            <td class="c">${(c.total || 0) ? Math.round(((c.aman || 0) / c.total) * 100) : 0}%</td>
+        </tr>`).join('') : '<tr><td colspan="6" class="doc-empty">Tidak ada data koridor pada periode ini.</td></tr>';
+
+    area.innerHTML = `
+        ${adminDocKop()}
+        <div class="doc-title">
+            <h1>Laporan Rekapitulasi Bulanan<br>Patroli &amp; Cuti / Izin Security</h1>
+            <p>PERIODE ${escapeHtml(String(periode).toUpperCase())}</p>
+        </div>
+        <table class="doc-meta">
+            <tr>
+                <td class="lbl">No. Dokumen</td><td class="sep">:</td><td>RKP/SEC/${escapeHtml(tahun || '')}/${escapeHtml(bln || '')}</td>
+                <td class="gap"></td>
+                <td class="lbl">Tanggal Cetak</td><td class="sep">:</td><td>${escapeHtml(dicetak)}</td>
+            </tr>
+            <tr>
+                <td class="lbl">Unit Kerja</td><td class="sep">:</td><td>Security</td>
+                <td class="gap"></td>
+                <td class="lbl">Disusun Oleh</td><td class="sep">:</td><td>${escapeHtml(namaPembuat)}</td>
+            </tr>
+        </table>
+
+        <p class="doc-section">I. Ringkasan Eksekutif</p>
+        <table class="doc-table">
+            <thead>
+                <tr>
+                    <th>Total Laporan</th><th>Kondisi Aman</th><th>Temuan</th>
+                    <th>Cuti Disetujui</th><th>Total Hari Off</th><th>Menunggu</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td class="c"><b>${total}</b></td>
+                    <td class="c"><b>${aman}</b> (${pct(aman)})</td>
+                    <td class="c"><b>${temuan}</b> (${pct(temuan)})</td>
+                    <td class="c"><b>${cutiRekap.disetujui ?? 0}</b></td>
+                    <td class="c"><b>${cutiRekap.totalHariDisetujui ?? 0}</b> hari</td>
+                    <td class="c"><b>${cutiRekap.menunggu ?? 0}</b></td>
+                </tr>
+            </tbody>
+        </table>
+
+        <p class="doc-section">II. Rekapitulasi Kinerja Patroli &amp; Cuti/Izin per Petugas</p>
+        <table class="doc-table">
+            <colgroup>
+                <col style="width:4%"><col style="width:22%"><col style="width:11%"><col style="width:15%">
+                <col style="width:10%"><col style="width:8%"><col style="width:8%"><col style="width:10%"><col style="width:12%">
+            </colgroup>
+            <thead>
+                <tr>
+                    <th>No</th><th>Nama Petugas</th><th>No. ID</th><th>Koridor</th>
+                    <th>Total Patroli</th><th>Aman</th><th>Temuan</th><th>Cuti Acc</th><th>Hari Off</th>
+                </tr>
+            </thead>
+            <tbody>${petugasRows}</tbody>
+        </table>
+
+        <p class="doc-section">III. Rekapitulasi Patroli per Area / Koridor</p>
+        <table class="doc-table">
+            <colgroup><col style="width:6%"><col style="width:34%"><col style="width:15%"><col style="width:15%"><col style="width:15%"><col style="width:15%"></colgroup>
+            <thead>
+                <tr><th>No</th><th>Area / Koridor</th><th>Total Patroli</th><th>Aman</th><th>Temuan</th><th>% Aman</th></tr>
+            </thead>
+            <tbody>${koridorRows}</tbody>
+        </table>
+        <p class="doc-note">Rekap dihitung dari laporan patroli dan pengajuan cuti/izin yang tercatat pada sistem untuk periode ${escapeHtml(periode)}.</p>
+
+        ${adminDocSign(namaPembuat)}
+        ${adminDocFooter(`Rekapitulasi bulanan Security — ${periode}`)}
+    `;
+}
+
+function renderReportsPrintDoc() {
+    const area = document.getElementById('reportsPrintArea');
+    if (!area) return;
+
+    const filterIds = ['report-date-from', 'report-date-to', 'report-koridor-filter', 'report-status-filter', 'report-petugas-filter'];
+    const hasFilters = filterIds.some(id => document.getElementById(id)?.value);
+    const data = hasFilters ? AdminState.filteredReports : AdminState.reports;
+    const list = Array.isArray(data) ? data : [];
+
+    const dateFrom = document.getElementById('report-date-from')?.value || '';
+    const dateTo = document.getElementById('report-date-to')?.value || '';
+    const labelTgl = v => v ? new Date(`${v}T00:00:00`).toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' }) : '';
+    const periode = dateFrom || dateTo
+        ? `${labelTgl(dateFrom) || 'Awal'} s/d ${labelTgl(dateTo) || 'Sekarang'}`
+        : 'Seluruh data laporan yang tercatat';
+
+    const selText = id => {
+        const el = document.getElementById(id);
+        return el && el.value ? (el.options[el.selectedIndex]?.textContent || el.value) : '';
+    };
+    const filterParts = [
+        selText('report-koridor-filter'),
+        selText('report-status-filter'),
+        selText('report-petugas-filter'),
+    ].filter(Boolean);
+
+    const dicetak = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+    const namaPembuat = AdminState.currentUser?.nama_lengkap || AdminState.currentUser?.username || 'Admin Security';
+    const total = list.length;
+    const aman = list.filter(r => r.status === 'aman').length;
+    const temuan = list.filter(r => r.status === 'temuan').length;
+    const gpsOk = list.filter(r => r.gps_lat && Number(r.gps_lat) !== 0 && !r.gps_dilewati).length;
+    const dgnFoto = list.filter(r => (getReportPhotos(r) || []).length > 0).length;
+
+    const rows = list.length ? list.map((r, i) => {
+        const tl = r.status !== 'temuan' ? '-' : (r.tindak_lanjut_status === 'selesai' ? 'Selesai' : r.tindak_lanjut_status === 'proses' ? 'Diproses' : 'Menunggu');
+        const gps = (r.gps_lat && Number(r.gps_lat) !== 0 && !r.gps_dilewati) ? 'Terverifikasi' : (r.gps_dilewati ? 'Dilewati' : 'Tidak ada');
+        return `
+        <tr>
+            <td class="c">${i + 1}</td>
+            <td>${escapeHtml(formatDateTime(getReportTime(r)))}</td>
+            <td>${escapeHtml(getReportReporter(r))}</td>
+            <td>${escapeHtml(r.koridor || '-')}</td>
+            <td>${escapeHtml(r.titik || '-')}</td>
+            <td class="c">${escapeHtml(r.shift || '-')}</td>
+            <td class="c">${r.status === 'aman' ? 'AMAN' : 'TEMUAN'}</td>
+            <td>${escapeHtml(r.catatan || '-')}</td>
+            <td class="c">${escapeHtml(gps)}</td>
+            <td class="c">${tl}</td>
+            <td class="c">${(getReportPhotos(r) || []).length}</td>
+        </tr>`;
+    }).join('') : '<tr><td colspan="11" class="doc-empty">Tidak ada laporan yang sesuai dengan filter.</td></tr>';
+
+    area.innerHTML = `
+        ${adminDocKop()}
+        <div class="doc-title">
+            <h1>Laporan Rekapitulasi Patroli Security</h1>
+            <p>PERIODE: ${escapeHtml(periode.toUpperCase())}</p>
+        </div>
+        <table class="doc-meta">
+            <tr>
+                <td class="lbl">No. Dokumen</td><td class="sep">:</td><td>LAP/SEC/${escapeHtml(formatDateFile(new Date()))}</td>
+                <td class="gap"></td>
+                <td class="lbl">Tanggal Cetak</td><td class="sep">:</td><td>${escapeHtml(dicetak)}</td>
+            </tr>
+            <tr>
+                <td class="lbl">Unit Kerja</td><td class="sep">:</td><td>Security</td>
+                <td class="gap"></td>
+                <td class="lbl">Filter</td><td class="sep">:</td><td>${escapeHtml(filterParts.length ? filterParts.join(' • ') : 'Semua data')}</td>
+            </tr>
+            <tr>
+                <td class="lbl">Disusun Oleh</td><td class="sep">:</td><td>${escapeHtml(namaPembuat)}</td>
+                <td class="gap"></td>
+                <td class="lbl">Jumlah Laporan</td><td class="sep">:</td><td>${total} laporan</td>
+            </tr>
+        </table>
+
+        <p class="doc-section">I. Ringkasan</p>
+        <table class="doc-table">
+            <thead>
+                <tr><th>Total Laporan</th><th>Kondisi Aman</th><th>Temuan</th><th>GPS Terverifikasi</th><th>Dengan Foto Bukti</th></tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td class="c"><b>${total}</b></td>
+                    <td class="c"><b>${aman}</b></td>
+                    <td class="c"><b>${temuan}</b></td>
+                    <td class="c"><b>${gpsOk}</b></td>
+                    <td class="c"><b>${dgnFoto}</b></td>
+                </tr>
+            </tbody>
+        </table>
+
+        <p class="doc-section">II. Rincian Laporan Patroli</p>
+        <table class="doc-table dense">
+            <colgroup>
+                <col style="width:4%"><col style="width:11%"><col style="width:12%"><col style="width:10%">
+                <col style="width:13%"><col style="width:6%"><col style="width:8%"><col style="width:18%"><col style="width:8%"><col style="width:7%"><col style="width:5%">
+            </colgroup>
+            <thead>
+                <tr>
+                    <th>No</th><th>Waktu</th><th>Pengirim</th><th>Koridor</th><th>Titik Patroli</th>
+                    <th>Shift</th><th>Status</th><th>Catatan / Temuan</th><th>GPS</th><th>TL</th><th>Foto</th>
+                </tr>
+            </thead>
+            <tbody>${rows}</tbody>
+        </table>
+
+        ${adminDocSign(namaPembuat)}
+        ${adminDocFooter('Rekap seluruh laporan patroli Security')}
+    `;
 }
 
 function formatDateTime(dateStr) {

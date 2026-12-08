@@ -7,6 +7,7 @@ const express = require('express');
 const { validationResult } = require('express-validator');
 const router = express.Router();
 
+const db = require('../config/database');
 const User = require('../models/User');
 const { hashPassword } = require('../utils/hash');
 const { auditLog } = require('../utils/logger');
@@ -16,6 +17,16 @@ const { requireRole, requireAdminPanel } = require('../middleware/role');
 const { createUserRules, updateUserRules } = require('../middleware/validator');
 
 router.use(authenticate);
+
+function getDefaultResetPassword() {
+  try {
+    const row = db.prepare("SELECT value FROM settings WHERE key = 'production_config'").get();
+    const cfg = row ? JSON.parse(row.value) : {};
+    return String(cfg.reset_password_default || db.DEFAULT_PRODUCTION_CONFIG.reset_password_default || 'Banyumas#2026').trim();
+  } catch {
+    return 'Banyumas#2026';
+  }
+}
 
 /**
  * GET /api/users
@@ -241,9 +252,11 @@ router.delete('/:id', requireRole('super_admin'), (req, res) => {
 
 /**
  * PUT /api/users/:id/reset-password
- * Reset user password (super_admin only)
+ * Reset user password to the company default temporary password (or a custom one).
+ * Available to Super Admin and Admin Panel roles (Admin may not reset a Super Admin account).
+ * The account is flagged so the owner must change the password after logging in.
  */
-router.put('/:id/reset-password', requireRole('super_admin'), (req, res) => {
+router.put('/:id/reset-password', requireAdminPanel(), (req, res) => {
   const id = parseInt(req.params.id, 10);
   const existing = User.findById(id);
 
@@ -251,27 +264,39 @@ router.put('/:id/reset-password', requireRole('super_admin'), (req, res) => {
     return res.status(404).json({ success: false, message: 'User tidak ditemukan.' });
   }
 
-  const newPass = req.body.password_baru || req.body.password;
+  if (req.user.role !== 'super_admin' && existing.role === 'super_admin') {
+    return res.status(403).json({ success: false, message: 'Hanya Super Admin yang dapat mereset sandi akun Super Admin.' });
+  }
+
+  const useDefault = req.body.use_default_password === true || (!req.body.password && !req.body.password_baru);
+  const newPass = String(useDefault ? getDefaultResetPassword() : (req.body.password_baru || req.body.password || '')).trim();
+
   if (!newPass || newPass.length < 6) {
     return res.status(400).json({ success: false, message: 'Password baru minimal 6 karakter.' });
   }
 
-  const newHash = hashPassword(newPass);
-  User.updatePassword(id, newHash);
+  User.updatePassword(id, hashPassword(newPass));
+  User.setMustChangePassword(id, 1);
 
   auditLog({
     userId: req.user.id,
     action: 'RESET_PASSWORD',
     targetTable: 'users',
     targetId: id,
-    detail: { username: existing.username },
+    detail: { username: existing.username, use_default_password: useDefault, must_change_password: true },
     ipAddress: req.ip,
     userAgent: req.headers['user-agent'],
   });
 
   res.json({
     success: true,
-    message: 'Password berhasil direset.',
+    message: useDefault
+      ? 'Sandi sementara berhasil direset. Petugas wajib menggantinya setelah login.'
+      : 'Password berhasil direset. Petugas wajib menggantinya setelah login.',
+    data: {
+      temporary_password: newPass,
+      must_change_password: true,
+    },
   });
 });
 

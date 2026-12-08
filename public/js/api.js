@@ -169,6 +169,7 @@ const DEFAULT_PROD_CONFIG = {
   session_timeout_hours: 8,
   login_max_attempts: 25,
   data_retention_days: 365,
+  reset_password_default: 'Banyumas#2026',
   privacy_policy_title: 'Kebijakan Privasi & Tata Kelola Data Operasional Security Trans Banyumas',
   privacy_policy_updated: new Date().toISOString().slice(0, 10),
   privacy_policy_text: `1. PENGUMPULAN DATA: Aplikasi Patroli Security PT. Banyumas Raya Transportasi ("Trans Banyumas") mengumpulkan data identitas petugas (Nama, No. ID Karyawan, Divisi, No. HP), koordinat lokasi GPS saat pelaporan patroli, foto bukti kondisi lapangan, serta formulir pengajuan Cuti / Izin / Tukar Shift / Tukar Libur.\n\n2. TUJUAN PENGGUNAAN: Data lokasi GPS dan bukti foto hanya dipakai untuk verifikasi kehadiran patroli, keamanan pool & koridor BRT, tindak lanjut temuan lapangan, serta administrasi HRD dan Kepala Operasional.\n\n3. KEAMANAN & ENKRIPSI: Seluruh kata sandi akun dilindungi hashing Bcrypt 12 rounds dan autentikasi berbasis JWT (JSON Web Token) sesuai standar production.\n\n4. HAK AKSES & KERAHASIAAN: Data hanya diakses oleh Petugas bersangkutan, Kepala Operasional/Admin sesuai izin peran, HRD, dan Super Admin. PT. Banyumas Raya Transportasi tidak pernah membagikan data karyawan kepada pihak luar tanpa dasar hukum yang sah.\n\n5. RETENSI ARSIP: Data laporan patroli dan arsip cuti disimpan selama masa retensi yang ditentukan Super Admin guna audit operasional perusahaan.`,
@@ -459,9 +460,10 @@ const DemoStore = {
       if (users[idx].password && oldPass !== users[idx].password) throw new Error('Password lama tidak cocok.');
       if (!newPass || newPass.length < 6) throw new Error('Password baru minimal 6 karakter.');
       users[idx].password = newPass;
+      users[idx].must_change_password = 0;
       this.write(this.KEYS.USERS, users);
       this.addAudit(user, 'CHANGE_PASSWORD', { username: user.username });
-      return { success: true, message: 'Password berhasil diubah.' };
+      return { success: true, message: 'Password berhasil diubah.', data: { must_change_password: false } };
     }
 
     if (pathOnly.endsWith('/api/upload') && method === 'POST') {
@@ -650,10 +652,32 @@ const DemoStore = {
         return { success: true, data: list.map(({ password, ...r }) => r), total: list.length, totalPages: 1 };
       }
 
-      if (user.role !== 'super_admin') throw new Error('Akses ditolak. Hanya Super Admin yang berhak mengelola user/role.');
-
       const idMatch = pathOnly.match(/\/api\/users\/(\d+)/);
       const targetId = idMatch ? parseInt(idMatch[1], 10) : null;
+
+      // Reset sandi: Super Admin & role Panel Admin (Admin tidak boleh reset akun Super Admin).
+      if (pathOnly.endsWith('/reset-password') && method === 'PUT' && targetId) {
+        const idx = users.findIndex(u => u.id === targetId);
+        if (idx === -1) throw new Error('User tidak ditemukan.');
+        if (user.role !== 'super_admin' && (userDash !== 'admin_panel' || users[idx].role === 'super_admin')) {
+          throw new Error('Hanya Super Admin yang dapat mereset sandi akun Super Admin.');
+        }
+        const useDefault = body.use_default_password === true || (!body.password && !body.password_baru);
+        const cfg = { ...DEFAULT_PROD_CONFIG, ...this.read(this.KEYS.PROD, DEFAULT_PROD_CONFIG) };
+        const newPass = String(useDefault ? (cfg.reset_password_default || 'Banyumas#2026') : (body.password_baru || body.password || '')).trim();
+        if (!newPass || newPass.length < 6) throw new Error('Password baru minimal 6 karakter.');
+        users[idx].password = newPass;
+        users[idx].must_change_password = 1;
+        this.write(this.KEYS.USERS, users);
+        this.addAudit(user, 'RESET_PASSWORD', { username: users[idx].username, use_default_password: useDefault, must_change_password: true });
+        return {
+          success: true,
+          message: 'Sandi sementara berhasil direset. Petugas wajib menggantinya setelah login.',
+          data: { temporary_password: newPass, must_change_password: true },
+        };
+      }
+
+      if (user.role !== 'super_admin') throw new Error('Akses ditolak. Hanya Super Admin yang berhak mengelola user/role.');
 
       if (method === 'POST') {
         if (!body.username || !body.password || !(body.nama_lengkap || body.nama) || !body.role) throw new Error('Username, nama, role, dan password wajib diisi.');
@@ -681,17 +705,6 @@ const DemoStore = {
         this.addAudit(user, 'CREATE_USER', { username: newUser.username, role: newUser.role });
         const { password, ...safeUser } = newUser;
         return { success: true, message: 'User berhasil dibuat.', data: safeUser };
-      }
-
-      if (pathOnly.endsWith('/reset-password') && method === 'PUT' && targetId) {
-        const idx = users.findIndex(u => u.id === targetId);
-        if (idx === -1) throw new Error('User tidak ditemukan.');
-        const newPass = body.password_baru || body.password;
-        if (!newPass || newPass.length < 6) throw new Error('Password baru minimal 6 karakter.');
-        users[idx].password = newPass;
-        this.write(this.KEYS.USERS, users);
-        this.addAudit(user, 'RESET_PASSWORD', { username: users[idx].username });
-        return { success: true, message: 'Password berhasil direset.' };
       }
 
       if (pathOnly.endsWith('/toggle-active') && method === 'PUT' && targetId) {
@@ -1055,35 +1068,42 @@ const API = {
     return p;
   },
 
-  getToken() { return localStorage.getItem('tb_token') || localStorage.getItem('token'); },
-  setToken(token) {
-    if (token) { localStorage.setItem('tb_token', token); localStorage.setItem('token', token); }
-    else { localStorage.removeItem('tb_token'); localStorage.removeItem('token'); }
+  // Sesi disimpan per-tab (sessionStorage) supaya login akun lain di tab berbeda
+  // tidak menimpa / mengeluarkan sesi yang sedang aktif di tab ini.
+  getToken() {
+    try { return sessionStorage.getItem('tb_token'); } catch { return null; }
   },
-  getRefreshToken() { return localStorage.getItem('tb_refresh_token'); },
+  setToken(token) {
+    try {
+      if (token) sessionStorage.setItem('tb_token', token);
+      else sessionStorage.removeItem('tb_token');
+    } catch {}
+  },
+  getRefreshToken() {
+    try { return sessionStorage.getItem('tb_refresh_token'); } catch { return null; }
+  },
   setRefreshToken(token) {
-    if (token) localStorage.setItem('tb_refresh_token', token);
-    else localStorage.removeItem('tb_refresh_token');
+    try {
+      if (token) sessionStorage.setItem('tb_refresh_token', token);
+      else sessionStorage.removeItem('tb_refresh_token');
+    } catch {}
   },
   getUser() {
-    try { return JSON.parse(localStorage.getItem('tb_user') || localStorage.getItem('user') || 'null'); } catch { return null; }
+    try { return JSON.parse(sessionStorage.getItem('tb_user') || 'null'); } catch { return null; }
   },
   setUser(user) {
-    if (user) {
-      const s = JSON.stringify(user);
-      localStorage.setItem('tb_user', s);
-      localStorage.setItem('user', s);
-    } else {
-      localStorage.removeItem('tb_user');
-      localStorage.removeItem('user');
-    }
+    try {
+      if (user) sessionStorage.setItem('tb_user', JSON.stringify(user));
+      else sessionStorage.removeItem('tb_user');
+    } catch {}
   },
   clearSession() {
-    localStorage.removeItem('tb_token');
-    localStorage.removeItem('token');
-    localStorage.removeItem('tb_refresh_token');
-    localStorage.removeItem('tb_user');
-    localStorage.removeItem('user');
+    ['tb_token', 'tb_refresh_token', 'tb_user'].forEach(k => {
+      try { sessionStorage.removeItem(k); } catch {}
+      // Bersihkan sisa sesi lama yang dulu tersimpan global di localStorage.
+      try { localStorage.removeItem(k); } catch {}
+    });
+    ['token', 'user'].forEach(k => { try { localStorage.removeItem(k); } catch {} });
   },
 
   get(endpoint, params = null) {

@@ -7,7 +7,7 @@ const { getRoleConfig } = require('../utils/permissions');
 const USER_SELECT_COLS = `
   id, username, nama_lengkap, role, no_id_karyawan, divisi, jabatan,
   no_hp, koridor_default, shift_default, alamat, foto_profil,
-  is_active, created_at, updated_at
+  must_change_password, is_active, created_at, updated_at
 `;
 
 const User = {
@@ -166,6 +166,13 @@ const User = {
     const result = db.prepare(`
       UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?
     `).run(passwordHash, id);
+    return result.changes > 0;
+  },
+
+  setMustChangePassword(id, flag) {
+    const result = db.prepare(`
+      UPDATE users SET must_change_password = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?
+    `).run(flag ? 1 : 0, id);
     return result.changes > 0;
   },
 
