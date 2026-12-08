@@ -9,11 +9,16 @@ const router = express.Router();
 
 const authenticate = require('../middleware/auth');
 const { uploadLimiter } = require('../middleware/rateLimiter');
+const { UPLOAD_DIR } = require('../config/paths');
+
+// Upload dir must exist before multer writes to it (matters on a fresh volume).
+const fs = require('fs');
+if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 // Multer storage configuration
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => {
-    cb(null, path.join(__dirname, '..', 'uploads'));
+    cb(null, UPLOAD_DIR);
   },
   filename: (_req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();

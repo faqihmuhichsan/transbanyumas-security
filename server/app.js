@@ -84,7 +84,7 @@ app.use(express.static(path.join(__dirname, '..', 'public'), {
     }
   },
 }));
-app.use('/uploads', express.static(path.join(__dirname, 'uploads'), {
+app.use('/uploads', express.static(require('./config/paths').UPLOAD_DIR, {
   maxAge: isProd ? '7d' : 0,
 }));
 

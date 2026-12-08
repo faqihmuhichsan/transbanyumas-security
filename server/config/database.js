@@ -6,9 +6,11 @@ const Database = require('better-sqlite3');
 const path = require('path');
 const fs = require('fs');
 
-const DB_DIR = path.join(__dirname, '..', 'database');
-const DB_PATH = path.join(DB_DIR, 'security.db');
-const SCHEMA_PATH = path.join(DB_DIR, 'schema.sql');
+const { DB_PATH } = require('./paths');
+
+const DB_DIR = path.dirname(DB_PATH);
+// Schema selalu ikut source code, bukan ikut volume database.
+const SCHEMA_PATH = path.join(__dirname, '..', 'database', 'schema.sql');
 
 if (!fs.existsSync(DB_DIR)) {
   fs.mkdirSync(DB_DIR, { recursive: true });
