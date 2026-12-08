@@ -75,7 +75,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         syncRoleDropdowns();
         applyRoleUI();
 
-        navigateTo('dashboard');
+        // Stay on the page from the URL hash so a refresh does not jump back to the dashboard.
+        const routablePages = ['dashboard', 'users', 'roles', 'reports', 'cuti-admin', 'stats', 'settings', 'profile'];
+        const hashPage = window.location.hash.replace(/^#/, '');
+        const initialPage = routablePages.includes(hashPage) ? hashPage : 'dashboard';
+        navigateTo(initialPage);
 
         if (AdminState.currentUser?.must_change_password) {
             showToast('Sandi Anda masih sandi sementara. Wajib menggantinya sekarang di menu Profil & Ubah Sandi.', 'warning', 8000);
@@ -324,6 +328,9 @@ function navigateTo(page) {
     }
 
     AdminState.currentPage = page;
+    if (window.location.hash.replace(/^#/, '') !== page) {
+        history.replaceState(null, '', '#' + page);
+    }
 
     document.querySelectorAll('.page-content').forEach(el => el.classList.add('hidden'));
     const loadingState = document.getElementById('loading-state');

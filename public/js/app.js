@@ -146,10 +146,18 @@ function simpanShiftEdit() {
   showToast(`Jam Shift ${shift} disimpan: ${m} - ${sl}`, 'ok');
 }
 
+// Pages worth restoring after a refresh. "form" (Patroli) is excluded on purpose:
+// it needs a corridor chosen first, so a reload always starts from Home there.
+const PAGE_HASH_ROUTES = ['home', 'cuti', 'laporan', 'riwayat', 'rekap', 'profil'];
+
 function showPage(p) {
   document.querySelectorAll('.page').forEach(el => el.classList.remove('active'));
   const target = document.getElementById('page-' + p);
   if (target) target.classList.add('active');
+
+  if (PAGE_HASH_ROUTES.includes(p) && window.location.hash.replace(/^#/, '') !== p) {
+    history.replaceState(null, '', '#' + p);
+  }
 
   document.querySelectorAll('.navBtn').forEach(b => {
     const on = b.dataset.nav === p;
@@ -607,7 +615,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   window.selectedItems = selectedItems;
   await syncPublicPolicyConfig();
   renderCekItems();
-  showPage('home');
+  const hashPage = window.location.hash.replace(/^#/, '');
+  showPage(PAGE_HASH_ROUTES.includes(hashPage) ? hashPage : 'home');
 
   if (user.must_change_password) {
     showToast('Sandi Anda masih sandi sementara dari admin. Silakan ganti sekarang di menu Profil.', 'warn', 8000);
