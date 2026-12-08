@@ -36,6 +36,7 @@ const AdminState = {
     lightboxIdx: 0,
     lightboxTitle: '',
     currentDetailReport: null,
+    importRows: [],
 };
 
 // ============================================================
@@ -1385,6 +1386,357 @@ async function submitResetPassword(event) {
     } catch (err) {
         showToast(err.message || 'Gagal reset password', 'error');
     }
+}
+
+// ============================================================
+// IMPORT USER (CSV)
+// ============================================================
+const IMPORT_USER_HEADER = 'username,password,nama_lengkap,role,no_id_karyawan,divisi,jabatan,no_hp,koridor_default,shift_default';
+
+function normalizeImportHeader(header) {
+    return String(header || '')
+        .toLowerCase()
+        .replace(/^\uFEFF/, '')
+        .replace(/[\s\-]+/g, '_')
+        .replace(/[^a-z0-9_]/g, '')
+        .replace(/^_+|_+$/g, '');
+}
+
+function normalizeRoleText(value) {
+    return String(value || '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim();
+}
+
+/**
+ * HRD may write either the role code ("security") or its name
+ * ("Petugas Security") in the CSV. Match both against the role matrix.
+ */
+function resolveRoleKeyFromInput(value, roleMap) {
+    const raw = String(value || '').trim();
+    if (!raw) return '';
+    if (roleMap && roleMap[raw]) return raw;
+
+    const wanted = normalizeRoleText(raw);
+    if (!wanted) return '';
+
+    for (const [key, cfg] of Object.entries(roleMap || {})) {
+        if (normalizeRoleText(key) === wanted) return key;
+        if (cfg && normalizeRoleText(cfg.label) === wanted) return key;
+    }
+    return '';
+}
+
+/**
+ * Small CSV parser: supports comma or semicolon separators, quoted fields,
+ * Excel's "sep=;" hint line, BOM and CRLF line endings.
+ */
+function parseCsvRows(text) {
+    let raw = String(text || '').replace(/^\uFEFF/, '');
+    if (!raw.trim()) return [];
+
+    let delimiter = ',';
+    const sepHint = raw.match(/^sep=(.)\r?\n/i);
+    if (sepHint) {
+        delimiter = sepHint[1];
+        raw = raw.slice(sepHint[0].length);
+    } else {
+        const firstLine = raw.split(/\r?\n/)[0] || '';
+        const commas = (firstLine.match(/,/g) || []).length;
+        const semicolons = (firstLine.match(/;/g) || []).length;
+        if (semicolons > commas) delimiter = ';';
+    }
+
+    const records = [];
+    let field = '';
+    let record = [];
+    let inQuotes = false;
+
+    for (let i = 0; i < raw.length; i++) {
+        const ch = raw[i];
+        if (inQuotes) {
+            if (ch === '"') {
+                if (raw[i + 1] === '"') { field += '"'; i++; }
+                else inQuotes = false;
+            } else {
+                field += ch;
+            }
+        } else if (ch === '"') {
+            inQuotes = true;
+        } else if (ch === delimiter) {
+            record.push(field);
+            field = '';
+        } else if (ch === '\n') {
+            record.push(field);
+            field = '';
+            records.push(record);
+            record = [];
+        } else if (ch !== '\r') {
+            field += ch;
+        }
+    }
+    if (field.length || record.length) {
+        record.push(field);
+        records.push(record);
+    }
+
+    const rows = records.filter(cells => cells.some(c => String(c).trim() !== ''));
+    if (rows.length < 2) return [];
+
+    const headers = rows[0].map(normalizeImportHeader);
+    return rows.slice(1).map((cells, index) => {
+        const obj = { __line: index + 2 };
+        headers.forEach((header, i) => {
+            if (header) obj[header] = String(cells[i] ?? '').trim();
+        });
+        return obj;
+    });
+}
+
+async function openImportUsersModal() {
+    if (!AdminState.isSuperAdmin) {
+        showToast('Hanya Super Admin yang dapat mengimpor data user.', 'warning');
+        return;
+    }
+
+    AdminState.importRows = [];
+    const fileInput = document.getElementById('import-user-file');
+    if (fileInput) fileInput.value = '';
+    const nameEl = document.getElementById('import-user-filename');
+    if (nameEl) nameEl.textContent = 'Belum ada file dipilih';
+    document.getElementById('import-preview')?.classList.add('hidden');
+    const resultEl = document.getElementById('import-result');
+    if (resultEl) { resultEl.classList.add('hidden'); resultEl.innerHTML = ''; }
+    const progressEl = document.getElementById('import-progress');
+    if (progressEl) { progressEl.classList.add('hidden'); progressEl.textContent = ''; }
+    const submitBtn = document.getElementById('import-submit-btn');
+    if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Import Sekarang'; }
+
+    if (!AdminState.permissions || Object.keys(AdminState.permissions).length === 0) {
+        await loadRolePermissions();
+    }
+    const hint = document.getElementById('import-role-hint');
+    if (hint) {
+        const map = AdminState.permissions || {};
+        const roleKeys = Object.keys(map);
+        hint.textContent = roleKeys.length
+            ? `Role tersedia: ${roleKeys.map(k => `${k} (${map[k]?.label || k})`).join(', ')}.`
+            : 'Belum ada role tambahan — buat role terlebih dahulu di menu Kelola Role.';
+    }
+
+    document.getElementById('modal-import-users')?.classList.remove('hidden');
+}
+
+function closeImportUsersModal() {
+    document.getElementById('modal-import-users')?.classList.add('hidden');
+}
+
+async function handleImportUsersFile(input) {
+    const file = input?.files?.[0];
+    const nameEl = document.getElementById('import-user-filename');
+    const previewEl = document.getElementById('import-preview');
+    const resultEl = document.getElementById('import-result');
+    const progressEl = document.getElementById('import-progress');
+    const submitBtn = document.getElementById('import-submit-btn');
+
+    AdminState.importRows = [];
+    if (submitBtn) submitBtn.disabled = true;
+    if (resultEl) { resultEl.classList.add('hidden'); resultEl.innerHTML = ''; }
+    if (progressEl) { progressEl.classList.add('hidden'); progressEl.textContent = ''; }
+
+    if (!file) {
+        if (nameEl) nameEl.textContent = 'Belum ada file dipilih';
+        if (previewEl) previewEl.classList.add('hidden');
+        return;
+    }
+    if (nameEl) nameEl.textContent = file.name;
+
+    try {
+        const parsed = parseCsvRows(await file.text());
+        if (!parsed.length) {
+            if (previewEl) previewEl.classList.add('hidden');
+            showToast('File CSV kosong atau tidak memiliki baris data.', 'warning');
+            return;
+        }
+
+        if (!AdminState.permissions || Object.keys(AdminState.permissions).length === 0) {
+            await loadRolePermissions();
+        }
+        const roleMap = AdminState.permissions || {};
+        const existingUsernames = new Set((AdminState.users || []).map(u => String(u.username || '').toLowerCase()));
+        const seen = new Set();
+
+        const rows = parsed.map(r => {
+            const roleInput = (r.role || r.kode_role || '').trim();
+            const resolvedRole = resolveRoleKeyFromInput(roleInput, roleMap);
+            const row = {
+                __line: r.__line,
+                username: (r.username || '').trim(),
+                nama_lengkap: (r.nama_lengkap || r.nama || '').trim(),
+                role: resolvedRole || roleInput,
+                role_input: roleInput,
+                password: (r.password || '').trim(),
+                no_id_karyawan: (r.no_id_karyawan || r.id_karyawan || r.noid || '').trim(),
+                divisi: (r.divisi || '').trim(),
+                jabatan: (r.jabatan || '').trim(),
+                no_hp: (r.no_hp || r.nohp || r.hp || r.telepon || '').trim(),
+                koridor_default: (r.koridor_default || r.koridor || '').trim(),
+                shift_default: (r.shift_default || r.shift || '').trim(),
+                error: '',
+            };
+
+            if (!row.username) row.error = 'Username wajib diisi.';
+            else if (!/^[a-zA-Z0-9_]{3,50}$/.test(row.username)) row.error = 'Username 3-50 karakter (huruf/angka/underscore).';
+            else if (!row.nama_lengkap || row.nama_lengkap.length < 2) row.error = 'Nama lengkap wajib diisi.';
+            else if (row.nama_lengkap.length > 100) row.error = 'Nama lengkap maksimal 100 karakter.';
+            else if (!row.role_input) row.error = 'Role wajib diisi.';
+            else if (!resolvedRole) row.error = `Role "${row.role_input}" tidak dikenali (pakai kode atau nama role).`;
+            else if (row.password && row.password.length < 6) row.error = 'Password minimal 6 karakter.';
+            else if (existingUsernames.has(row.username.toLowerCase())) row.error = 'Username sudah digunakan.';
+            else if (seen.has(row.username.toLowerCase())) row.error = 'Username duplikat di dalam file.';
+
+            if (!row.error) seen.add(row.username.toLowerCase());
+            return row;
+        });
+
+        AdminState.importRows = rows;
+        renderImportPreview(rows);
+        if (previewEl) previewEl.classList.remove('hidden');
+        if (submitBtn) submitBtn.disabled = rows.filter(r => !r.error).length === 0;
+    } catch (err) {
+        if (previewEl) previewEl.classList.add('hidden');
+        showToast(err.message || 'Gagal membaca file CSV.', 'error');
+    }
+}
+
+function renderImportPreview(rows) {
+    const summary = document.getElementById('import-preview-summary');
+    const tbody = document.getElementById('import-preview-body');
+    if (!tbody) return;
+
+    const valid = rows.filter(r => !r.error).length;
+    if (summary) {
+        summary.textContent = `${rows.length} baris terbaca — ${valid} siap diimpor, ${rows.length - valid} bermasalah.`;
+        summary.className = `text-sm font-bold mb-2 ${valid ? 'text-slate-700' : 'text-red-600'}`;
+    }
+
+    tbody.innerHTML = rows.map(r => {
+        const status = r.error
+            ? `<span class="px-2 py-0.5 rounded-full bg-red-100 text-red-700 font-bold">${escapeHtml(r.error)}</span>`
+            : '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-bold">Siap</span>';
+        return `
+            <tr class="border-t border-slate-100">
+                <td class="px-3 py-2 text-slate-500">${r.__line}</td>
+                <td class="px-3 py-2 font-bold text-slate-800">${escapeHtml(r.username || '-')}</td>
+                <td class="px-3 py-2 text-slate-700">${escapeHtml(r.nama_lengkap || '-')}</td>
+                <td class="px-3 py-2 text-slate-700">${escapeHtml(r.role || '-')}</td>
+                <td class="px-3 py-2">${status}</td>
+            </tr>
+        `;
+    }).join('');
+}
+
+function renderImportResult(data) {
+    const el = document.getElementById('import-result');
+    if (!el) return;
+
+    const created = data?.created || [];
+    const skipped = data?.skipped || [];
+    const tempPass = data?.temporary_password;
+
+    el.innerHTML = `
+        <div class="rounded-xl border ${created.length ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50'} p-3.5 text-xs">
+            <p class="font-extrabold ${created.length ? 'text-emerald-800' : 'text-amber-800'} mb-1">Hasil Import</p>
+            <p class="text-slate-700">${created.length} akun dibuat, ${skipped.length} baris dilewati.</p>
+            ${created.some(u => u.must_change_password) && tempPass ? `<p class="mt-1 text-slate-700">Sandi sementara: <span class="font-mono font-bold">${escapeHtml(tempPass)}</span> — petugas wajib menggantinya saat login pertama.</p>` : ''}
+        </div>
+        ${skipped.length ? `
+            <div class="mt-3 border border-slate-200 rounded-xl overflow-hidden">
+                <table class="w-full text-xs">
+                    <thead class="bg-slate-50">
+                        <tr class="text-left">
+                            <th class="px-3 py-2 font-bold text-slate-600">Baris</th>
+                            <th class="px-3 py-2 font-bold text-slate-600">Username</th>
+                            <th class="px-3 py-2 font-bold text-slate-600">Alasan</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${skipped.map(s => `
+                            <tr class="border-t border-slate-100">
+                                <td class="px-3 py-2 text-slate-500">${s.line}</td>
+                                <td class="px-3 py-2 font-bold text-slate-800">${escapeHtml(s.username || '-')}</td>
+                                <td class="px-3 py-2 text-red-700">${escapeHtml(s.reason || '-')}</td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            </div>
+        ` : ''}
+    `;
+    el.classList.remove('hidden');
+}
+
+async function submitImportUsers() {
+    const rows = (AdminState.importRows || []).filter(r => !r.error);
+    if (!rows.length) {
+        showToast('Tidak ada baris valid untuk diimpor.', 'warning');
+        return;
+    }
+
+    const btn = document.getElementById('import-submit-btn');
+    const progress = document.getElementById('import-progress');
+    if (btn) { btn.disabled = true; btn.textContent = 'Mengimpor...'; }
+    if (progress) { progress.classList.remove('hidden'); progress.textContent = `Mengimpor ${rows.length} akun...`; }
+
+    try {
+        const res = await apiCall('POST', '/api/users/import', {
+            users: rows.map(r => ({
+                line: r.__line,
+                username: r.username,
+                nama_lengkap: r.nama_lengkap,
+                role: r.role,
+                password: r.password,
+                no_id_karyawan: r.no_id_karyawan,
+                divisi: r.divisi,
+                jabatan: r.jabatan,
+                no_hp: r.no_hp,
+                koridor_default: r.koridor_default,
+                shift_default: r.shift_default,
+            })),
+        });
+
+        renderImportResult(res?.data || {});
+        showToast(res?.message || 'Import selesai.', (res?.data?.created_count || 0) > 0 ? 'success' : 'warning', 9000);
+
+        AdminState.importRows = [];
+        document.getElementById('import-preview')?.classList.add('hidden');
+        const fileInput = document.getElementById('import-user-file');
+        if (fileInput) fileInput.value = '';
+        const nameEl = document.getElementById('import-user-filename');
+        if (nameEl) nameEl.textContent = 'Belum ada file dipilih';
+
+        await loadUsers();
+    } catch (err) {
+        showToast(err.message || 'Gagal mengimpor data user.', 'error', 9000);
+        if (btn) btn.disabled = false;
+    } finally {
+        if (progress) progress.classList.add('hidden');
+        if (btn) btn.textContent = 'Import Sekarang';
+    }
+}
+
+function downloadUserImportTemplate() {
+    const sample = 'budi.santoso,,Budi Santoso,security,,,,081234567890,Kantor Pusat (Pool Bus),Pagi';
+    const blob = new Blob([`\uFEFF${IMPORT_USER_HEADER}\r\n${sample}\r\n`], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'template-import-user.csv';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
 }
 
 // ============================================================

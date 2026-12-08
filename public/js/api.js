@@ -119,6 +119,27 @@ function normalizeRoleKeyClient(raw) {
     .slice(0, 40);
 }
 
+function normalizeRoleTextClient(raw) {
+  return String(raw || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+// CSV import accepts a role code ("security") or its display name ("Petugas Security").
+function resolveRoleKeyClient(value, roleMap) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  if (roleMap && roleMap[raw]) return raw;
+  const wanted = normalizeRoleTextClient(raw);
+  if (!wanted) return '';
+  for (const [key, cfg] of Object.entries(roleMap || {})) {
+    if (normalizeRoleTextClient(key) === wanted) return key;
+    if (cfg && normalizeRoleTextClient(cfg.label) === wanted) return key;
+  }
+  return '';
+}
+
 function sanitizeRoleEntryClient(key, rawEntry = {}) {
   if (key === 'super_admin') return { ...DEFAULT_ROLE_PERMISSIONS.super_admin };
   const dashType = rawEntry.dashboard_type === 'admin_panel'
@@ -679,6 +700,66 @@ const DemoStore = {
 
       if (user.role !== 'super_admin') throw new Error('Akses ditolak. Hanya Super Admin yang berhak mengelola user/role.');
 
+      if (pathOnly.endsWith('/import') && method === 'POST') {
+        const rows = Array.isArray(body.users) ? body.users : [];
+        if (!rows.length) throw new Error('Tidak ada baris yang diimpor.');
+        if (rows.length > 500) throw new Error('Maksimal 500 baris per import.');
+        const cfg = { ...DEFAULT_PROD_CONFIG, ...this.read(this.KEYS.PROD, DEFAULT_PROD_CONFIG) };
+        const defaultPass = String(cfg.reset_password_default || 'Banyumas#2026').trim();
+        const created = [];
+        const skipped = [];
+        const seen = new Set();
+        rows.forEach((raw, index) => {
+          const r = raw && typeof raw === 'object' ? raw : {};
+          const username = String(r.username || '').trim();
+          const nama = String(r.nama_lengkap || r.nama || '').trim();
+          const roleInput = String(r.role || r.kode_role || '').trim();
+          const role = resolveRoleKeyClient(roleInput, roleMap);
+          const pass = String(r.password || '').trim();
+          const line = Number(r.line) || index + 2;
+          const skip = (reason) => skipped.push({ line, username, nama_lengkap: nama, role, reason });
+          if (!username) return skip('Username wajib diisi.');
+          if (!/^[a-zA-Z0-9_]{3,50}$/.test(username)) return skip('Username 3-50 karakter, hanya huruf/angka/underscore.');
+          if (!nama || nama.length < 2) return skip('Nama lengkap wajib diisi (min. 2 karakter).');
+          if (!roleInput) return skip('Role wajib diisi.');
+          if (!role) return skip(`Role "${roleInput}" tidak dikenali (pakai kode atau nama role).`);
+          if (pass && pass.length < 6) return skip('Password minimal 6 karakter.');
+          const key = username.toLowerCase();
+          if (seen.has(key)) return skip('Username duplikat di dalam file.');
+          seen.add(key);
+          if (users.some(u => String(u.username || '').toLowerCase() === key)) return skip('Username sudah digunakan.');
+          const nextId = users.reduce((m, x) => Math.max(m, Number(x.id) || 0), 0) + 1;
+          const rCfg = roleMap[role];
+          const newUser = {
+            id: nextId,
+            username,
+            password: pass || defaultPass,
+            must_change_password: pass ? 0 : 1,
+            nama_lengkap: nama,
+            role,
+            no_id_karyawan: (r.no_id_karyawan || `2156${String(nextId).padStart(4, '0')}`).trim(),
+            divisi: r.divisi || (rCfg.dashboard_type === 'admin_panel' ? 'OPERASIONAL' : 'SECURITY'),
+            jabatan: r.jabatan || rCfg.label || 'Petugas Security',
+            no_hp: (r.no_hp || r.noHp || '').trim() || null,
+            koridor_default: r.koridor_default || r.koridor || null,
+            shift_default: r.shift_default || r.shift || 'Pagi',
+            is_active: 1,
+            created_at: new Date().toISOString(),
+          };
+          users.push(newUser);
+          created.push({ id: newUser.id, username, nama_lengkap: nama, role, must_change_password: !pass });
+        });
+        this.write(this.KEYS.USERS, users);
+        this.addAudit(user, 'IMPORT_USERS', { total: rows.length, created: created.length, skipped: skipped.length });
+        return {
+          success: created.length > 0,
+          message: created.length
+            ? `${created.length} akun berhasil dibuat${skipped.length ? `, ${skipped.length} baris dilewati` : ''}.`
+            : 'Tidak ada akun yang dibuat. Periksa alasan pada setiap baris.',
+          data: { total: rows.length, created_count: created.length, skipped_count: skipped.length, created, skipped, temporary_password: defaultPass },
+        };
+      }
+
       if (method === 'POST') {
         if (!body.username || !body.password || !(body.nama_lengkap || body.nama) || !body.role) throw new Error('Username, nama, role, dan password wajib diisi.');
         if (!roleMap[body.role]) throw new Error(`Role "${body.role}" belum terdaftar.`);
@@ -1120,11 +1201,18 @@ const API = {
   },
 
   post(endpoint, data = null) {
-    return this.request(endpoint, { method: 'POST', body: data instanceof FormData ? data : JSON.stringify(data) });
+    const opts = { method: 'POST' };
+    // Never send a literal "null" body: Express' strict JSON parser rejects it.
+    if (data !== null && data !== undefined) {
+      opts.body = data instanceof FormData ? data : JSON.stringify(data);
+    }
+    return this.request(endpoint, opts);
   },
 
   put(endpoint, data = null) {
-    return this.request(endpoint, { method: 'PUT', body: JSON.stringify(data) });
+    const opts = { method: 'PUT' };
+    if (data !== null && data !== undefined) opts.body = JSON.stringify(data);
+    return this.request(endpoint, opts);
   },
 
   delete(endpoint) {
@@ -1143,7 +1231,7 @@ const API = {
     const headers = options.headers || {};
 
     if (token && !headers['Authorization']) headers['Authorization'] = `Bearer ${token}`;
-    if (!(options.body instanceof FormData) && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
+    if (options.body !== undefined && !(options.body instanceof FormData) && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
 
     try {
       const response = await fetch(url, { ...options, headers });
@@ -1265,6 +1353,7 @@ const API = {
     getAll(params = {}) { return API.get('/api/users', params); },
     getById(id) { return API.request(`/api/users/${id}`); },
     create(data) { return API.request('/api/users', { method: 'POST', body: JSON.stringify(data) }); },
+    import(list) { return API.request('/api/users/import', { method: 'POST', body: JSON.stringify({ users: list }) }); },
     update(id, data) { return API.request(`/api/users/${id}`, { method: 'PUT', body: JSON.stringify(data) }); },
     resetPassword(id, password) { return API.request(`/api/users/${id}/reset-password`, { method: 'PUT', body: JSON.stringify({ password, password_baru: password }) }); },
     toggleActive(id) { return API.request(`/api/users/${id}/toggle-active`, { method: 'PUT' }); },

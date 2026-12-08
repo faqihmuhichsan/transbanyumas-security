@@ -349,10 +349,16 @@
                         <h3 class="text-xl font-extrabold text-slate-900" id="users-page-heading">Kelola User & Role</h3>
                         <p class="text-sm text-slate-600 mt-1" id="users-page-sub">Tambah, edit, nonaktifkan, atau hapus akun petugas & administrator</p>
                     </div>
-                    <button id="btn-add-user" data-super-only="true" onclick="openUserModal()" class="px-4 py-2.5 bg-primary hover:bg-primary-dark text-white rounded-xl text-sm font-bold transition-colors flex items-center gap-2 self-start shadow-sm">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
-                        Tambah User Baru
-                    </button>
+                    <div class="flex flex-wrap gap-2 self-start">
+                        <button id="btn-import-users" data-super-only="true" onclick="openImportUsersModal()" class="px-4 py-2.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-xl text-sm font-bold transition-colors flex items-center gap-2 shadow-sm">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1M12 4v12m0 0l-4-4m4 4l4-4"/></svg>
+                            Import Data (CSV)
+                        </button>
+                        <button id="btn-add-user" data-super-only="true" onclick="openUserModal()" class="px-4 py-2.5 bg-primary hover:bg-primary-dark text-white rounded-xl text-sm font-bold transition-colors flex items-center gap-2 shadow-sm">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                            Tambah User Baru
+                        </button>
+                    </div>
                 </div>
 
                 <!-- Role Count Summary -->
@@ -1215,6 +1221,64 @@
                         <button type="submit" class="flex-1 px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-sm font-bold">Reset Password</button>
                     </div>
                 </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Import User Modal (CSV) -->
+    <div id="modal-import-users" class="fixed inset-0 z-50 hidden">
+        <div class="modal-backdrop absolute inset-0" onclick="closeImportUsersModal()"></div>
+        <div class="relative z-10 flex items-center justify-center min-h-screen p-4">
+            <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl fade-in max-h-[92vh] flex flex-col">
+                <div class="p-6 border-b border-slate-100 flex items-center justify-between">
+                    <div>
+                        <h3 class="text-lg font-extrabold text-slate-900">Import Data Petugas</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">Tambah banyak akun sekaligus dari file CSV (bisa dibuat di Excel)</p>
+                    </div>
+                    <button onclick="closeImportUsersModal()" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition-colors">✕</button>
+                </div>
+                <div class="p-6 space-y-4 overflow-y-auto">
+                    <div class="rounded-xl bg-blue-50 border border-blue-200 p-3.5 text-xs text-blue-900 leading-relaxed">
+                        <p class="font-extrabold mb-1">Kolom CSV yang didukung</p>
+                        <p><span class="font-mono">username, password, nama_lengkap, role, no_id_karyawan, divisi, jabatan, no_hp, koridor_default, shift_default</span></p>
+                        <p class="mt-1">Hanya <strong>username</strong>, <strong>nama_lengkap</strong>, dan <strong>role</strong> yang wajib. Kolom <strong>role</strong> boleh berupa kode (mis. <span class="font-mono">security</span>) atau nama role (mis. <span class="font-mono">Petugas Security</span>). Jika <strong>password</strong> dikosongkan, akun memakai sandi sementara standar dan petugas wajib menggantinya saat login pertama.</p>
+                        <p class="mt-1">Pemisah koma atau titik-koma didukung. <span id="import-role-hint" class="font-semibold"></span></p>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2">
+                        <label class="px-4 py-2 bg-primary hover:bg-primary-dark text-white rounded-xl text-sm font-bold cursor-pointer transition-colors">
+                            Pilih File CSV
+                            <input type="file" id="import-user-file" accept=".csv,text/csv,text/plain" class="hidden" onchange="handleImportUsersFile(this)">
+                        </label>
+                        <button type="button" onclick="downloadUserImportTemplate()" class="px-4 py-2 border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-xl text-sm font-bold transition-colors">Unduh Template</button>
+                        <span id="import-user-filename" class="text-xs text-slate-500 font-semibold">Belum ada file dipilih</span>
+                    </div>
+
+                    <div id="import-preview" class="hidden">
+                        <p id="import-preview-summary" class="text-sm font-bold text-slate-700 mb-2"></p>
+                        <div class="border border-slate-200 rounded-xl overflow-hidden max-h-56 overflow-y-auto">
+                            <table class="w-full text-xs">
+                                <thead class="bg-slate-50 sticky top-0">
+                                    <tr class="text-left">
+                                        <th class="px-3 py-2 font-bold text-slate-600">Baris</th>
+                                        <th class="px-3 py-2 font-bold text-slate-600">Username</th>
+                                        <th class="px-3 py-2 font-bold text-slate-600">Nama</th>
+                                        <th class="px-3 py-2 font-bold text-slate-600">Role</th>
+                                        <th class="px-3 py-2 font-bold text-slate-600">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="import-preview-body"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div id="import-result" class="hidden"></div>
+                    <p id="import-progress" class="text-xs font-semibold text-primary hidden"></p>
+                </div>
+                <div class="p-6 border-t border-slate-100 flex gap-3">
+                    <button type="button" onclick="closeImportUsersModal()" class="flex-1 px-4 py-2.5 border border-slate-300 text-slate-700 rounded-xl text-sm font-bold hover:bg-slate-50 transition-colors">Tutup</button>
+                    <button type="button" id="import-submit-btn" onclick="submitImportUsers()" disabled class="flex-1 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl text-sm font-bold transition-colors">Import Sekarang</button>
+                </div>
             </div>
         </div>
     </div>

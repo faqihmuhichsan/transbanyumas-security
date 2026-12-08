@@ -29,6 +29,32 @@ function getDefaultResetPassword() {
 }
 
 /**
+ * CSV import may contain a role code ("security") or the human role name
+ * ("Petugas Security"). Match either form against the role matrix.
+ */
+function normalizeRoleText(value) {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function resolveImportRoleKey(value, roleMap) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  if (roleMap[raw]) return raw;
+
+  const wanted = normalizeRoleText(raw);
+  if (!wanted) return '';
+
+  for (const [key, cfg] of Object.entries(roleMap)) {
+    if (normalizeRoleText(key) === wanted) return key;
+    if (cfg && normalizeRoleText(cfg.label) === wanted) return key;
+  }
+  return '';
+}
+
+/**
  * GET /api/users
  * - super_admin (manage_users): sees all users across all configured roles
  * - other admin_panel roles: sees ONLY non-admin-panel (field/security) officers (read-only)
@@ -124,12 +150,17 @@ router.post('/', requireRole('super_admin'), (req, _res, next) => {
     no_id_karyawan, divisi, jabatan, no_hp, koridor_default, shift_default,
   });
 
+  // Bulk import may create accounts with the shared temporary password.
+  // Flag them so the owner must set a personal password after first login.
+  const mustChange = req.body.must_change_password === true;
+  if (mustChange) User.setMustChangePassword(user.id, 1);
+
   auditLog({
     userId: req.user.id,
     action: 'CREATE_USER',
     targetTable: 'users',
     targetId: user.id,
-    detail: { username, role },
+    detail: { username, role, must_change_password: mustChange },
     ipAddress: req.ip,
     userAgent: req.headers['user-agent'],
   });
@@ -206,6 +237,126 @@ router.put('/:id', requireRole('super_admin'), (req, _res, next) => {
     success: true,
     message: passwordChanged ? 'Data user & password baru berhasil diperbarui.' : 'User berhasil diperbarui.',
     data: updated,
+  });
+});
+
+/**
+ * POST /api/users/import
+ * Bulk create users from a parsed CSV/Excel import (super_admin only).
+ * Every row is validated with the same rules as single-user creation.
+ * Rows without a password use the company temporary password and are flagged
+ * must_change_password so the officer sets a personal password on first login.
+ */
+router.post('/import', requireRole('super_admin'), (req, res) => {
+  const rows = Array.isArray(req.body && req.body.users) ? req.body.users : null;
+
+  if (!rows) {
+    return res.status(400).json({ success: false, message: 'Data import tidak valid. Kirim daftar "users".' });
+  }
+  if (rows.length === 0) {
+    return res.status(400).json({ success: false, message: 'Tidak ada baris yang diimpor.' });
+  }
+  if (rows.length > 500) {
+    return res.status(400).json({ success: false, message: 'Maksimal 500 baris per import.' });
+  }
+
+  const roleMap = getRolePermissionsMap();
+  const defaultPassword = getDefaultResetPassword();
+  const created = [];
+  const skipped = [];
+  const seenUsernames = new Set();
+
+  rows.forEach((raw, index) => {
+    const row = raw && typeof raw === 'object' ? raw : {};
+    const username = String(row.username || '').trim();
+    const nama = String(row.nama_lengkap || row.nama || '').trim();
+    const roleInput = String(row.role || row.kode_role || '').trim();
+    const role = resolveImportRoleKey(roleInput, roleMap);
+    const password = String(row.password || '').trim();
+    const no_hp = String(row.no_hp || row.noHp || '').trim();
+    const koridor_default = String(row.koridor_default || row.koridor || '').trim();
+    const no_id_karyawan = String(row.no_id_karyawan || '').trim();
+    const divisi = String(row.divisi || '').trim();
+    const jabatan = String(row.jabatan || '').trim();
+    const shift_default = String(row.shift_default || '').trim();
+    const line = Number(row.line) || index + 2;
+
+    const skip = (reason) => skipped.push({ line, username, nama_lengkap: nama, role: role || roleInput, role_input: roleInput, reason });
+
+    if (!username) return skip('Username wajib diisi.');
+    if (!/^[a-zA-Z0-9_]{3,50}$/.test(username)) return skip('Username 3-50 karakter, hanya huruf/angka/underscore.');
+    if (!nama || nama.length < 2) return skip('Nama lengkap wajib diisi (min. 2 karakter).');
+    if (nama.length > 100) return skip('Nama lengkap maksimal 100 karakter.');
+    if (!roleInput) return skip('Role wajib diisi.');
+    if (!role) return skip(`Role "${roleInput}" tidak dikenali. Gunakan kode role (mis. security) atau nama role persis seperti di Kelola Role.`);
+    if (password && password.length < 6) return skip('Password minimal 6 karakter.');
+    if (no_hp.length > 25) return skip('Nomor HP maksimal 25 karakter.');
+    if (koridor_default.length > 100) return skip('Koridor maksimal 100 karakter.');
+
+    const usernameKey = username.toLowerCase();
+    if (seenUsernames.has(usernameKey)) return skip('Username duplikat di dalam file.');
+    seenUsernames.add(usernameKey);
+    if (User.findByUsername(username)) return skip('Username sudah digunakan.');
+
+    try {
+      const user = User.create({
+        username,
+        password_hash: hashPassword(password || defaultPassword),
+        nama_lengkap: nama,
+        role,
+        no_id_karyawan: no_id_karyawan || null,
+        divisi: divisi || null,
+        jabatan: jabatan || null,
+        no_hp: no_hp || null,
+        koridor_default: koridor_default || null,
+        shift_default: shift_default || null,
+      });
+
+      const usedTemporaryPassword = !password;
+      if (usedTemporaryPassword) User.setMustChangePassword(user.id, 1);
+
+      created.push({
+        id: user.id,
+        username: user.username,
+        nama_lengkap: user.nama_lengkap,
+        role: user.role,
+        must_change_password: usedTemporaryPassword,
+      });
+    } catch (err) {
+      skip(`Gagal menyimpan: ${err.message || 'kesalahan database'}`);
+    }
+  });
+
+  auditLog({
+    userId: req.user.id,
+    action: 'IMPORT_USERS',
+    targetTable: 'users',
+    targetId: null,
+    detail: {
+      total: rows.length,
+      created: created.length,
+      skipped: skipped.length,
+      default_password_used: created.some(u => u.must_change_password),
+    },
+    ipAddress: req.ip,
+    userAgent: req.headers['user-agent'],
+  });
+
+  const message = created.length
+    ? `${created.length} akun berhasil dibuat${skipped.length ? `, ${skipped.length} baris dilewati` : ''}.`
+    : 'Tidak ada akun yang dibuat. Periksa alasan pada setiap baris.';
+
+  res.status(created.length ? 201 : 200).json({
+    success: created.length > 0,
+    message,
+    data: {
+      total: rows.length,
+      created_count: created.length,
+      skipped_count: skipped.length,
+      created,
+      skipped,
+      temporary_password: defaultPassword,
+    },
   });
 });
 
