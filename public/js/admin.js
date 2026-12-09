@@ -1114,12 +1114,11 @@ function renderUsersTable() {
         if (AdminState.isSuperAdmin) {
             actionCellHtml = `
                 <div class="flex flex-wrap items-center justify-center gap-1">
-                    <button onclick='editUser(${JSON.stringify(u).replace(/'/g, "&#39;")})' class="px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-bold transition-colors">Edit</button>
-                    <button onclick="openResetPasswordModal('${uid}', '${escapeHtml(nama)}')" class="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 text-[11px] font-bold transition-colors">Reset Sandi</button>
+                    <button onclick="editUser('${uid}')" class="px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-bold transition-colors">Edit</button>
                     <button onclick="toggleUserActive('${uid}', ${isActive})" ${isSelf ? 'disabled title="Akun sendiri"' : ''} class="px-2.5 py-1.5 rounded-lg ${isSelf ? 'opacity-40 cursor-not-allowed' : (isActive ? 'bg-orange-50 hover:bg-orange-100 text-orange-700' : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700')} text-[11px] font-bold transition-colors">
                         ${isActive ? 'Nonaktifkan' : 'Aktifkan'}
                     </button>
-                    <button onclick="deleteUser('${uid}', '${escapeHtml(nama)}')" ${isSelf ? 'disabled title="Tidak bisa hapus akun sendiri"' : ''} class="px-2.5 py-1.5 rounded-lg ${isSelf ? 'opacity-40 cursor-not-allowed' : 'bg-red-50 hover:bg-red-100 text-red-700'} text-[11px] font-bold transition-colors">Hapus</button>
+                    <button onclick="deleteUser('${uid}')" ${isSelf ? 'disabled title="Tidak bisa hapus akun sendiri"' : ''} class="px-2.5 py-1.5 rounded-lg ${isSelf ? 'opacity-40 cursor-not-allowed' : 'bg-red-50 hover:bg-red-100 text-red-700'} text-[11px] font-bold transition-colors">Hapus</button>
                 </div>
             `;
         } else {
@@ -1128,10 +1127,10 @@ function renderUsersTable() {
                 ? `<a href="https://wa.me/${waNumber}" target="_blank" class="inline-flex items-center px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-bold">WA Petugas</a>`
                 : '';
             const canReset = AdminState.isAdminPanel && u.role !== 'super_admin';
-            const resetBtn = canReset
-                ? `<button onclick="openResetPasswordModal('${uid}', '${escapeHtml(nama)}')" class="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 text-[11px] font-bold transition-colors">Reset Sandi</button>`
+            const detailBtn = canReset
+                ? `<button onclick="editUser('${uid}')" class="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 text-[11px] font-bold transition-colors">Detail &amp; Reset Sandi</button>`
                 : '';
-            actionCellHtml = `<div class="flex flex-wrap items-center justify-center gap-1">${resetBtn}${waBtn}${!canReset && !waBtn ? '<span class="text-xs text-slate-400">Read-Only</span>' : ''}</div>`;
+            actionCellHtml = `<div class="flex flex-wrap items-center justify-center gap-1">${detailBtn}${waBtn}${!canReset && !waBtn ? '<span class="text-xs text-slate-400">Read-Only</span>' : ''}</div>`;
         }
 
         return `
@@ -1158,10 +1157,12 @@ function renderUsersTable() {
 }
 
 async function openUserModal(user = null) {
-    if (!AdminState.isSuperAdmin) {
+    const canResetTarget = !!user && canResetUserPassword(user.role);
+    if (!AdminState.isSuperAdmin && !canResetTarget) {
         showToast('Hanya Super Admin yang dapat mengelola user/role.', 'warning');
         return;
     }
+    AdminState.editingUser = user || null;
     const modal = document.getElementById('modal-user');
     const title = document.getElementById('user-modal-title');
     const passwordField = document.getElementById('password-field');
@@ -1183,8 +1184,12 @@ async function openUserModal(user = null) {
         hint.classList.toggle('hidden', customRoles.length > 0);
     }
 
+    const resetSection = document.getElementById('user-reset-section');
+    const submitBtn = document.getElementById('user-submit-btn');
+
     if (user) {
-        title.textContent = 'Edit User & Role';
+        const limitedView = !AdminState.isSuperAdmin;
+        title.textContent = limitedView ? 'Detail Petugas & Reset Sandi' : 'Edit User & Role';
         passwordField.classList.add('hidden');
         passwordInput.removeAttribute('required');
         usernameInput.readOnly = true;
@@ -1197,12 +1202,44 @@ async function openUserModal(user = null) {
         document.getElementById('user-role').value = user.role || '';
         document.getElementById('user-nohp').value = user.no_hp || user.noHp || '';
         document.getElementById('user-koridor').value = user.koridor_default || user.koridor || '';
+
+        // Non Super Admin may only view the data and reset the password here.
+        ['user-nama', 'user-noid', 'user-divisi', 'user-nohp'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.readOnly = limitedView;
+        });
+        ['user-role', 'user-koridor'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.disabled = limitedView;
+        });
+        if (submitBtn) submitBtn.classList.toggle('hidden', limitedView);
+
+        const showReset = canResetUserPassword(user.role);
+        if (resetSection) resetSection.classList.toggle('hidden', !showReset);
+        if (showReset) {
+            const defEl = document.getElementById('user-reset-default');
+            if (defEl) defEl.textContent = 'Memuat…';
+            loadResetPasswordDefault().then(def => {
+                const el = document.getElementById('user-reset-default');
+                if (el) el.textContent = def;
+            });
+        }
     } else {
         title.textContent = 'Tambah User Baru';
         passwordField.classList.remove('hidden');
         passwordInput.setAttribute('required', 'required');
         usernameInput.readOnly = false;
         usernameInput.classList.remove('bg-slate-100');
+        ['user-nama', 'user-noid', 'user-divisi', 'user-nohp'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.readOnly = false;
+        });
+        ['user-role', 'user-koridor'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.disabled = false;
+        });
+        if (submitBtn) submitBtn.classList.remove('hidden');
+        if (resetSection) resetSection.classList.add('hidden');
         const divisiInput = document.getElementById('user-divisi');
         divisiInput.value = '';
         delete divisiInput.dataset.autoDivisi;
@@ -1216,7 +1253,12 @@ function closeUserModal() {
     document.getElementById('modal-user')?.classList.add('hidden');
 }
 
-function editUser(user) {
+function editUser(userId) {
+    const user = AdminState.users.find(u => String(u.id || u._id) === String(userId));
+    if (!user) {
+        showToast('Data user tidak ditemukan. Muat ulang daftar user.', 'warning');
+        return;
+    }
     openUserModal(user);
 }
 
@@ -1298,6 +1340,8 @@ async function deleteUser(userId, userName) {
         showToast('Hanya Super Admin yang berhak menghapus user/role!', 'warning');
         return;
     }
+    const target = AdminState.users.find(u => String(u.id || u._id) === String(userId));
+    userName = userName || target?.nama_lengkap || target?.username || 'ini';
     const confirmed = await showConfirmDialog(
         'Hapus User Permanen',
         `Apakah Anda yakin ingin menghapus akun "${userName}" secara permanen? Riwayat laporan lama akan tetap tersimpan.`,
@@ -1312,6 +1356,33 @@ async function deleteUser(userId, userName) {
         await loadUsers();
     } catch (err) {
         showToast(err.message || 'Gagal menghapus user', 'error');
+    }
+}
+
+async function resetPasswordFromEditModal() {
+    const user = AdminState.editingUser;
+    if (!user || !canResetUserPassword(user.role)) return;
+
+    const confirmed = await showConfirmDialog(
+        'Reset Sandi Petugas',
+        `Sandi akun "${user.username}" akan diganti sandi sementara standar. Data user lain tidak berubah. Lanjutkan?`,
+        'Reset Sandi',
+        'bg-amber-600 hover:bg-amber-700'
+    );
+    if (!confirmed) return;
+
+    const btn = document.getElementById('user-reset-btn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Memproses...'; }
+
+    try {
+        const res = await apiCall('PUT', `/api/users/${user.id || user._id}/reset-password`, { use_default_password: true });
+        const tempPassword = res?.data?.temporary_password || await loadResetPasswordDefault(true);
+        showResetPasswordResult(user.nama_lengkap || user.username, tempPassword);
+        await loadUsers();
+    } catch (err) {
+        showToast(err.message || 'Gagal reset password', 'error');
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Reset Sandi ke Sandi Sementara'; }
     }
 }
 
