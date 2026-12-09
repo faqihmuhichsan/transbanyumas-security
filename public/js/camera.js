@@ -82,8 +82,8 @@ function jepret() {
   const vw = v.videoWidth || 720;
   const vh = v.videoHeight || 960;
 
-  // Crop the centre of the camera frame to a 3:4 portrait photo.
-  const targetRatio = 3 / 4;
+  // Crop the centre of the camera frame to a 9:16 portrait photo.
+  const targetRatio = 9 / 16;
   let sw = vw;
   let sh = Math.round(vw / targetRatio);
   if (sh > vh) {
