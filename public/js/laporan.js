@@ -270,13 +270,24 @@ async function shareLaporanWA() {
     }
   }
 
-  // 1. Mobile / Modern Browsers: Share Photo Files + Text + GPS Maps directly via OS Share Sheet -> WhatsApp!
+  // 1. Mobile / Modern Browsers: Share Photo Files directly via OS Share Sheet -> WhatsApp!
   if (files.length > 0 && navigator.canShare && navigator.canShare({ files })) {
+    const satuFoto = files.length === 1;
     try {
-      showToast('Membuka menu Share dengan foto bukti + teks GPS...', 'info', 3000);
+      // WhatsApp Android sends the text as a separate chat bubble when we
+      // share more than one photo together with text. So for many photos we
+      // send only the photos. The report text is already in the clipboard;
+      // paste it as the caption so photos and report stay in one message.
+      showToast(
+        satuFoto
+          ? 'Membuka menu Share dengan foto + teks GPS...'
+          : 'Teks laporan sudah dicopy. Pilih WhatsApp, lalu tempel teks itu di kolom caption foto.',
+        'info',
+        satuFoto ? 3000 : 9000
+      );
       await navigator.share({
         title: `Laporan Patroli - ${l.koridor}`,
-        text: txt,
+        ...(satuFoto ? { text: txt } : {}),
         files,
       });
       return;

@@ -2308,7 +2308,23 @@ async function shareAdminReportWA(id) {
                 files.push(new File([blob], `bukti-patroli-${i + 1}.jpg`, { type: blob.type || 'image/jpeg' }));
             }
             if (navigator.canShare({ files })) {
-                await navigator.share({ title: 'Laporan Patroli Trans Banyumas', text, files });
+                // WhatsApp Android puts the text in a separate chat bubble when
+                // we share more than one photo with text. Send only the photos
+                // for many photos; the text is already copied to the clipboard
+                // to paste as the caption, so the report stays in one message.
+                const satuFoto = files.length === 1;
+                showToast(
+                    satuFoto
+                        ? 'Membuka menu Share dengan foto + laporan...'
+                        : 'Teks laporan sudah dicopy. Pilih WhatsApp, lalu tempel teks itu di kolom caption foto.',
+                    'info',
+                    satuFoto ? 3000 : 9000
+                );
+                await navigator.share({
+                    title: 'Laporan Patroli Trans Banyumas',
+                    ...(satuFoto ? { text } : {}),
+                    files,
+                });
                 return;
             }
         } catch (err) {
