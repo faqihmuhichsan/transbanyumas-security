@@ -1184,55 +1184,6 @@
         </div>
     </div>
 
-    <!-- Reset Password Modal -->
-    <div id="modal-reset-password" class="fixed inset-0 z-50 hidden">
-        <div class="modal-backdrop absolute inset-0" onclick="closeResetPasswordModal()"></div>
-        <div class="relative z-10 flex items-center justify-center min-h-screen p-4">
-            <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm fade-in">
-                <div class="p-6 border-b border-slate-100 flex items-center justify-between">
-                    <h3 class="text-lg font-extrabold text-slate-900">Reset Password</h3>
-                    <button onclick="closeResetPasswordModal()" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700">✕</button>
-                </div>
-                <form onsubmit="submitResetPassword(event)" class="p-6 space-y-4">
-                    <input type="hidden" id="reset-user-id" value="">
-                    <p class="text-sm text-slate-600">Reset sandi untuk user: <strong class="text-slate-900" id="reset-user-name">-</strong></p>
-                    <label class="flex items-start gap-2.5 p-3 rounded-xl border border-amber-200 bg-amber-50 cursor-pointer">
-                        <input type="checkbox" id="reset-use-default" checked class="mt-0.5 w-4 h-4 accent-amber-600" onchange="toggleResetDefaultPassword()">
-                        <span class="text-xs text-amber-900 leading-relaxed">
-                            <span class="font-extrabold block">Gunakan sandi sementara standar</span>
-                            <span class="font-mono font-bold text-sm break-all" id="reset-default-value">Memuat…</span>
-                            <span class="block mt-0.5">Petugas login memakai sandi ini, lalu wajib menggantinya sendiri di menu Profil &amp; Ubah Sandi.</span>
-                        </span>
-                    </label>
-                    <div id="reset-manual-fields" class="space-y-4 hidden">
-                        <div>
-                            <label class="text-sm font-bold text-slate-700 mb-1 block">Password Baru <span class="text-red-500">*</span></label>
-                            <div class="relative">
-                                <input type="password" id="reset-password" minlength="6" autocomplete="new-password" class="w-full pl-4 pr-11 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" placeholder="Minimal 6 karakter">
-                                <button type="button" data-pw-toggle="reset-password" onclick="togglePasswordField('reset-password', this)" aria-label="Lihat kata sandi" aria-pressed="false" title="Lihat / Sembunyikan kata sandi" class="absolute inset-y-0 right-0 flex items-center justify-center w-10 text-slate-400 hover:text-slate-700 transition">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
-                                </button>
-                            </div>
-                        </div>
-                        <div>
-                            <label class="text-sm font-bold text-slate-700 mb-1 block">Konfirmasi Password <span class="text-red-500">*</span></label>
-                            <div class="relative">
-                                <input type="password" id="reset-password-confirm" minlength="6" autocomplete="new-password" class="w-full pl-4 pr-11 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" placeholder="Ulangi password baru">
-                                <button type="button" data-pw-toggle="reset-password-confirm" onclick="togglePasswordField('reset-password-confirm', this)" aria-label="Lihat kata sandi" aria-pressed="false" title="Lihat / Sembunyikan kata sandi" class="absolute inset-y-0 right-0 flex items-center justify-center w-10 text-slate-400 hover:text-slate-700 transition">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="flex gap-3 pt-2">
-                        <button type="button" onclick="closeResetPasswordModal()" class="flex-1 px-4 py-2.5 border border-slate-300 text-slate-700 rounded-xl text-sm font-bold hover:bg-slate-50">Batal</button>
-                        <button type="submit" class="flex-1 px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-sm font-bold">Reset Password</button>
-                    </div>
-                </form>
-            </div>
-        </div>
-    </div>
-
     <!-- Reset Password Result Modal (must be closed manually) -->
     <div id="modal-reset-password-result" class="fixed inset-0 z-[60] hidden">
         <div class="modal-backdrop absolute inset-0"></div>

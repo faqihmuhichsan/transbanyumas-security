@@ -1402,40 +1402,6 @@ async function loadResetPasswordDefault(force = false) {
     return AdminState.resetPasswordDefault;
 }
 
-function toggleResetDefaultPassword() {
-    const useDefault = !!document.getElementById('reset-use-default')?.checked;
-    document.getElementById('reset-manual-fields')?.classList.toggle('hidden', useDefault);
-    ['reset-password', 'reset-password-confirm'].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.disabled = useDefault;
-    });
-}
-
-async function openResetPasswordModal(userId, userName) {
-    if (!AdminState.isAdminPanel && !AdminState.isSuperAdmin) return;
-    const target = AdminState.users.find(u => String(u.id) === String(userId));
-    if (!canResetUserPassword(target?.role || 'security')) {
-        showToast('Hanya Super Admin yang dapat mereset sandi akun Super Admin.', 'warning');
-        return;
-    }
-    document.getElementById('reset-user-id').value = userId;
-    document.getElementById('reset-user-name').textContent = userName;
-    document.getElementById('reset-password').value = '';
-    document.getElementById('reset-password-confirm').value = '';
-    const useDefaultEl = document.getElementById('reset-use-default');
-    if (useDefaultEl) useDefaultEl.checked = true;
-    const defEl = document.getElementById('reset-default-value');
-    if (defEl) defEl.textContent = 'Memuat…';
-    toggleResetDefaultPassword();
-    document.getElementById('modal-reset-password').classList.remove('hidden');
-    const def = await loadResetPasswordDefault();
-    if (defEl) defEl.textContent = def;
-}
-
-function closeResetPasswordModal() {
-    document.getElementById('modal-reset-password').classList.add('hidden');
-}
-
 function showResetPasswordResult(userName, password) {
     document.getElementById('reset-result-user').textContent = userName || '-';
     document.getElementById('reset-result-password').textContent = password || '-';
@@ -1454,37 +1420,6 @@ async function copyResetResultPassword() {
         showToast('Sandi sementara disalin.', 'success');
     } catch {
         showToast('Gagal menyalin. Catat sandi secara manual.', 'warning');
-    }
-}
-
-async function submitResetPassword(event) {
-    event.preventDefault();
-    const userId = document.getElementById('reset-user-id').value;
-    const useDefault = !!document.getElementById('reset-use-default')?.checked;
-    const password = document.getElementById('reset-password').value;
-    const confirmPassword = document.getElementById('reset-password-confirm').value;
-
-    if (!useDefault) {
-        if (password !== confirmPassword) {
-            showToast('Konfirmasi password tidak cocok', 'warning');
-            return;
-        }
-        if (password.length < 6) {
-            showToast('Password minimal 6 karakter', 'warning');
-            return;
-        }
-    }
-
-    try {
-        const payload = useDefault ? { use_default_password: true } : { password };
-        const res = await apiCall('PUT', `/api/users/${userId}/reset-password`, payload);
-        const tempPassword = res?.data?.temporary_password || password || await loadResetPasswordDefault(true);
-        const targetName = document.getElementById('reset-user-name')?.textContent || '';
-        closeResetPasswordModal();
-        showResetPasswordResult(targetName, tempPassword);
-        await loadUsers();
-    } catch (err) {
-        showToast(err.message || 'Gagal reset password', 'error');
     }
 }
 
