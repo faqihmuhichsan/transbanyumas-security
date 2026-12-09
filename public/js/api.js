@@ -1149,40 +1149,51 @@ const API = {
     return p;
   },
 
-  // Sesi disimpan per-tab (sessionStorage) supaya login akun lain di tab berbeda
-  // tidak menimpa / mengeluarkan sesi yang sedang aktif di tab ini.
+  // Sesi disimpan di localStorage, jadi login tetap hidup setelah browser ditutup.
+  // Sesi hanya berakhir lewat tombol keluar atau setelah 1 jam tidak aktif.
   getToken() {
-    try { return sessionStorage.getItem('tb_token'); } catch { return null; }
+    try { return localStorage.getItem('tb_token') || sessionStorage.getItem('tb_token'); } catch { return null; }
   },
   setToken(token) {
     try {
-      if (token) sessionStorage.setItem('tb_token', token);
-      else sessionStorage.removeItem('tb_token');
+      if (token) localStorage.setItem('tb_token', token);
+      else localStorage.removeItem('tb_token');
+      sessionStorage.removeItem('tb_token');
     } catch {}
   },
   getRefreshToken() {
-    try { return sessionStorage.getItem('tb_refresh_token'); } catch { return null; }
+    try { return localStorage.getItem('tb_refresh_token') || sessionStorage.getItem('tb_refresh_token'); } catch { return null; }
   },
   setRefreshToken(token) {
     try {
-      if (token) sessionStorage.setItem('tb_refresh_token', token);
-      else sessionStorage.removeItem('tb_refresh_token');
+      if (token) localStorage.setItem('tb_refresh_token', token);
+      else localStorage.removeItem('tb_refresh_token');
+      sessionStorage.removeItem('tb_refresh_token');
     } catch {}
   },
   getUser() {
-    try { return JSON.parse(sessionStorage.getItem('tb_user') || 'null'); } catch { return null; }
+    try { return JSON.parse(localStorage.getItem('tb_user') || sessionStorage.getItem('tb_user') || 'null'); } catch { return null; }
   },
   setUser(user) {
     try {
-      if (user) sessionStorage.setItem('tb_user', JSON.stringify(user));
-      else sessionStorage.removeItem('tb_user');
+      if (user) localStorage.setItem('tb_user', JSON.stringify(user));
+      else localStorage.removeItem('tb_user');
+      sessionStorage.removeItem('tb_user');
     } catch {}
   },
+  getLastActivity() {
+    try { return Number(localStorage.getItem('tb_last_activity')) || 0; } catch { return 0; }
+  },
+  setLastActivity(ts) {
+    try { localStorage.setItem('tb_last_activity', String(ts || Date.now())); } catch {}
+  },
+  touchActivity() {
+    if (this.getToken()) this.setLastActivity(Date.now());
+  },
   clearSession() {
-    ['tb_token', 'tb_refresh_token', 'tb_user'].forEach(k => {
-      try { sessionStorage.removeItem(k); } catch {}
-      // Bersihkan sisa sesi lama yang dulu tersimpan global di localStorage.
+    ['tb_token', 'tb_refresh_token', 'tb_user', 'tb_last_activity'].forEach(k => {
       try { localStorage.removeItem(k); } catch {}
+      try { sessionStorage.removeItem(k); } catch {}
     });
     ['token', 'user'].forEach(k => { try { localStorage.removeItem(k); } catch {} });
   },
@@ -1222,6 +1233,7 @@ const API = {
   async request(endpoint, options = {}) {
     const token = this.getToken();
     const isOfflineDemo = token && token.startsWith('offline-demo-token-');
+    if (token && !endpoint.includes('/api/auth/login')) this.touchActivity();
 
     if (isOfflineDemo && !endpoint.includes('/api/auth/login')) {
       return DemoStore.handleRequest(endpoint, options, this.getUser());

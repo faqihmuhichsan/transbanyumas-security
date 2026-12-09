@@ -3,6 +3,9 @@
  * Strict password enforcement, Maintenance Mode check, dynamic role routing & session guard
  */
 
+// A session ends after one hour without user activity.
+const IDLE_TIMEOUT_MS = 60 * 60 * 1000;
+
 const Auth = {
   getRedirectUrl(target) {
     const pathname = window.location.pathname;
@@ -51,7 +54,43 @@ const Auth = {
       return null;
     }
 
+    // A saved session that stayed idle for one hour is no longer valid.
+    const lastActive = API.getLastActivity();
+    if (lastActive && Date.now() - lastActive > IDLE_TIMEOUT_MS) {
+      API.clearSession();
+      if (!window.location.pathname.endsWith('index.html') && window.location.pathname !== '/') {
+        window.location.href = this.getRedirectUrl('index.html');
+      }
+      return null;
+    }
+    API.touchActivity();
+
     return user;
+  },
+
+  // Reset the idle timer on any real user action, and log out after one hour.
+  startIdleGuard() {
+    if (this._idleGuardOn) return;
+    this._idleGuardOn = true;
+
+    let lastWrite = 0;
+    const mark = () => {
+      const now = Date.now();
+      if (now - lastWrite < 10000) return;
+      lastWrite = now;
+      API.touchActivity();
+    };
+    ['mousedown', 'mousemove', 'keydown', 'touchstart', 'scroll', 'visibilitychange']
+      .forEach(ev => window.addEventListener(ev, mark, { passive: true }));
+
+    setInterval(() => {
+      if (!API.getToken()) return;
+      const lastActive = API.getLastActivity();
+      if (lastActive && Date.now() - lastActive > IDLE_TIMEOUT_MS) {
+        API.clearSession();
+        window.location.href = this.getRedirectUrl('index.html');
+      }
+    }, 30000);
   },
 
   redirectIfAuthenticated() {
@@ -59,6 +98,11 @@ const Auth = {
     const user = API.getUser();
 
     if (token && user) {
+      const lastActive = API.getLastActivity();
+      if (lastActive && Date.now() - lastActive > IDLE_TIMEOUT_MS) {
+        API.clearSession();
+        return;
+      }
       window.location.href = this.getRedirectUrl(this.getTargetPage(user));
     }
   },
@@ -73,6 +117,7 @@ const Auth = {
         API.setToken(token);
         if (res.data.refreshToken) API.setRefreshToken(res.data.refreshToken);
         API.setUser(res.data.user);
+        API.touchActivity();
 
         window.location.href = this.getRedirectUrl(this.getTargetPage(res.data.user));
         return res;
@@ -141,3 +186,6 @@ const Auth = {
 };
 
 window.Auth = Auth;
+
+// Keep the idle guard running on every signed-in page.
+if (API.getToken()) Auth.startIdleGuard();
