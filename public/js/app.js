@@ -148,9 +148,11 @@ function simpanShiftEdit() {
 
 // Pages worth restoring after a refresh. "form" (Patroli) is excluded on purpose:
 // it needs a corridor chosen first, so a reload always starts from Home there.
-const PAGE_HASH_ROUTES = ['home', 'cuti', 'laporan', 'riwayat', 'rekap', 'profil'];
+const PAGE_HASH_ROUTES = ['home', 'laporan', 'riwayat', 'rekap', 'profil'];
 
 function showPage(p) {
+  // The cuti form is not available in the security dashboard for now.
+  if (p === 'cuti') p = 'home';
   document.querySelectorAll('.page').forEach(el => el.classList.remove('active'));
   const target = document.getElementById('page-' + p);
   if (target) target.classList.add('active');

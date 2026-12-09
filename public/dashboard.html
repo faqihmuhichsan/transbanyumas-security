@@ -103,10 +103,6 @@
         <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
         <span>Form Patroli</span>
       </button>
-      <button onclick="bukaMenu('cuti')" data-nav="cuti" class="navBtn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold transition text-slate-200 hover:bg-white/10">
-        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-        <span>Ambil Cuti &amp; Izin</span>
-      </button>
       <button onclick="bukaMenu('laporan')" data-nav="laporan" class="navBtn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold transition text-slate-200 hover:bg-white/10">
         <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
         <span>Semua Laporan</span>
@@ -160,7 +156,6 @@
         <div class="hidden md:flex lg:hidden items-center gap-1 bg-slate-100 p-1 rounded-xl">
           <button onclick="bukaMenu('home')" data-nav="home" class="navBtn px-2.5 py-1.5 rounded-lg text-xs font-bold transition bg-white text-blue-700 shadow-sm">Home</button>
           <button onclick="bukaMenu('form')" data-nav="form" class="navBtn px-2.5 py-1.5 rounded-lg text-xs font-bold transition text-slate-600">Patroli</button>
-          <button onclick="bukaMenu('cuti')" data-nav="cuti" class="navBtn px-2.5 py-1.5 rounded-lg text-xs font-bold transition text-slate-600">Cuti</button>
           <button onclick="bukaMenu('laporan')" data-nav="laporan" class="navBtn px-2.5 py-1.5 rounded-lg text-xs font-bold transition text-slate-600">Laporan</button>
           <button onclick="bukaMenu('riwayat')" data-nav="riwayat" class="navBtn px-2.5 py-1.5 rounded-lg text-xs font-bold transition text-slate-600">Riwayat</button>
           <button onclick="bukaMenu('rekap')" data-nav="rekap" class="navBtn px-2.5 py-1.5 rounded-lg text-xs font-bold transition text-slate-600">Rekap</button>
@@ -202,10 +197,7 @@
               <p id="progressText" class="font-extrabold text-lg md:text-xl mt-2">Memuat status patroli...</p>
               <p id="progressSub" class="text-xs md:text-sm text-blue-100 mt-1">Sistem terhubung ke server Trans Banyumas.</p>
             </div>
-            <div class="grid grid-cols-2 gap-2 mt-4">
-              <button onclick="bukaMenu('cuti')" class="bg-amber-400 hover:bg-amber-300 text-slate-950 py-2.5 px-3 rounded-xl font-extrabold text-xs transition shadow-sm text-center">
-                Ajukan Cuti / Izin
-              </button>
+            <div class="grid grid-cols-1 gap-2 mt-4">
               <button onclick="bukaMenu('rekap')" class="bg-white text-[#0F294A] hover:bg-blue-50 py-2.5 px-3 rounded-xl font-extrabold text-xs transition shadow-sm text-center">
                 Rekap Bulanan →
               </button>
@@ -733,7 +725,6 @@
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mt-5">
           <div class="p-4 border-b border-slate-100 flex items-center justify-between">
             <h3 class="font-extrabold text-sm md:text-base text-slate-900">Rekapitulasi Pengajuan Cuti, Izin &amp; Tukar Shift Bulanan</h3>
-            <button onclick="bukaMenu('cuti')" class="no-print text-xs font-extrabold text-blue-700 hover:underline">+ Ajukan Baru →</button>
           </div>
           <div class="overflow-x-auto">
             <table class="w-full text-left">
@@ -779,9 +770,6 @@
             <h2 class="font-extrabold text-xl md:text-2xl text-slate-900">Profil &amp; KTA Digital Security</h2>
             <p class="text-xs md:text-sm text-slate-600">Kelola identitas petugas, koridor tugas, keamanan sandi &amp; kontak Pool Terpadu</p>
           </div>
-          <button onclick="bukaMenu('cuti')" class="bg-blue-700 hover:bg-blue-800 text-white px-4 py-2.5 rounded-xl text-xs font-extrabold shadow-sm">
-            Ajukan Cuti / Tukar Shift →
-          </button>
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -973,7 +961,7 @@
 
   <!-- MOBILE BOTTOM NAVIGATION (< 768px) -->
   <nav id="bottomNav" class="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 px-1 py-2 z-40 shadow-lg">
-    <div class="grid grid-cols-6 gap-0.5">
+    <div class="grid grid-cols-5 gap-0.5">
       <button onclick="bukaMenu('home')" data-nav="home" class="navBtn flex flex-col items-center py-1 rounded-xl text-blue-700 bg-blue-50">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
         <span class="text-[10px] font-bold mt-0.5">Home</span>
@@ -981,10 +969,6 @@
       <button onclick="bukaMenu('form')" data-nav="form" class="navBtn flex flex-col items-center py-1 rounded-xl text-slate-600">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
         <span class="text-[10px] font-bold mt-0.5">Patroli</span>
-      </button>
-      <button onclick="bukaMenu('cuti')" data-nav="cuti" class="navBtn flex flex-col items-center py-1 rounded-xl text-slate-600">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-        <span class="text-[10px] font-bold mt-0.5">Cuti</span>
       </button>
       <button onclick="bukaMenu('riwayat')" data-nav="riwayat" class="navBtn flex flex-col items-center py-1 rounded-xl text-slate-600">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
@@ -1090,7 +1074,7 @@
           <p class="text-xs font-bold">Menyiapkan kamera…</p>
         </div>
         <div id="kameraAktif" class="hidden space-y-3">
-          <video id="video" autoplay playsinline muted class="w-full aspect-[9/16] object-cover rounded-2xl bg-black"></video>
+          <video id="video" autoplay playsinline muted class="w-full aspect-[9/16] object-contain rounded-2xl bg-black"></video>
           <div class="grid grid-cols-3 gap-2">
             <button type="button" onclick="gantiKamera()" class="bg-slate-200 hover:bg-slate-300 text-slate-900 py-3 rounded-xl font-bold text-xs">Balik</button>
             <button type="button" onclick="jepret()" class="bg-red-600 hover:bg-red-700 text-white py-3 rounded-xl font-extrabold text-xs shadow">Jepret</button>
@@ -1098,7 +1082,7 @@
           </div>
         </div>
         <div id="hasilBox" class="hidden space-y-3">
-          <img id="hasilFoto" class="w-full aspect-[9/16] object-cover rounded-2xl border border-slate-200">
+          <img id="hasilFoto" class="w-full aspect-[9/16] object-contain bg-slate-900 rounded-2xl border border-slate-200">
           <div class="grid grid-cols-2 gap-2">
             <button type="button" onclick="pakaiFoto()" class="bg-emerald-600 hover:bg-emerald-700 text-white py-3 rounded-xl font-extrabold text-xs shadow">Pakai Foto Ini</button>
             <button type="button" onclick="ulangiFoto()" class="bg-slate-200 hover:bg-slate-300 text-slate-900 py-3 rounded-xl font-bold text-xs">Ulangi</button>

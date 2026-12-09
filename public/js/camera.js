@@ -59,28 +59,22 @@ function gantiKamera() {
 function kompresFoto(dataURL, cb) {
   const img = new Image();
   img.onload = () => {
-    // Crop the centre to a 9:16 portrait photo, so every photo has the same
-    // shape. This also crops photos that come from the phone gallery.
-    const targetRatio = 9 / 16;
-    let cw = img.width;
-    let ch = img.height;
-    if (cw / ch > targetRatio) cw = Math.round(ch * targetRatio);
-    else ch = Math.round(cw / targetRatio);
-    const sx = Math.round((img.width - cw) / 2);
-    const sy = Math.round((img.height - ch) / 2);
-
-    const max = 1080; // Full HD portrait width (1080 x 1920)
-    let w = cw;
-    let h = ch;
-    if (w > max) {
-      h = Math.round((h * max) / w);
-      w = max;
+    // Keep the whole photo, so nothing is cropped or zoomed. Only limit the
+    // long side to 1920 px for HD quality.
+    const max = 1920;
+    let w = img.width;
+    let h = img.height;
+    const longSide = Math.max(w, h);
+    if (longSide > max) {
+      const scale = max / longSide;
+      w = Math.round(w * scale);
+      h = Math.round(h * scale);
     }
     const c = document.createElement('canvas');
     c.width = w;
     c.height = h;
     const ctx = c.getContext('2d');
-    ctx.drawImage(img, sx, sy, cw, ch, 0, 0, w, h);
+    ctx.drawImage(img, 0, 0, w, h);
 
     c.toBlob((blob) => {
       const compressedUrl = c.toDataURL('image/jpeg', 0.9);
@@ -96,20 +90,10 @@ function jepret() {
   const vw = v.videoWidth || 720;
   const vh = v.videoHeight || 960;
 
-  // Crop the centre of the camera frame to a 9:16 portrait photo.
-  const targetRatio = 9 / 16;
-  let sw = vw;
-  let sh = Math.round(vw / targetRatio);
-  if (sh > vh) {
-    sh = vh;
-    sw = Math.round(vh * targetRatio);
-  }
-  const sx = Math.round((vw - sw) / 2);
-  const sy = Math.round((vh - sh) / 2);
-
-  c.width = sw;
-  c.height = sh;
-  c.getContext('2d').drawImage(v, sx, sy, sw, sh, 0, 0, sw, sh);
+  // Save the whole camera frame, so the photo is not zoomed or cut.
+  c.width = vw;
+  c.height = vh;
+  c.getContext('2d').drawImage(v, 0, 0, vw, vh);
 
   // High quality first, so the second resize in kompresFoto keeps the detail.
   const rawUrl = c.toDataURL('image/jpeg', 0.95);
@@ -173,7 +157,7 @@ function renderGaleri() {
     const d = document.createElement('div');
     d.className = 'relative';
     d.innerHTML = `
-      <img onclick="bukaLightboxFoto(${i}, 'form')" src="${src}" loading="lazy" class="w-full aspect-[9/16] object-cover rounded-xl border border-slate-200 cursor-pointer hover:opacity-90 shadow-sm">
+      <img onclick="bukaLightboxFoto(${i}, 'form')" src="${src}" loading="lazy" class="w-full aspect-[9/16] object-contain bg-slate-900 rounded-xl border border-slate-200 cursor-pointer hover:opacity-90 shadow-sm">
       <button type="button" onclick="hapusFoto(${i})" class="absolute -top-1.5 -right-1.5 bg-red-600 text-white w-5 h-5 rounded-full text-xs font-extrabold shadow flex items-center justify-center">×</button>
     `;
     g.appendChild(d);
