@@ -8,6 +8,9 @@ primary_region = "sin"
 [env]
   NODE_ENV = "production"
   PORT = "3000"
+  # Sesi panjang: petugas tidak cepat ter-logout otomatis.
+  JWT_EXPIRES_IN = "24h"
+  JWT_REFRESH_EXPIRES_IN = "30d"
   # Volume persisten: database & foto tidak hilang saat deploy/restart.
   DB_PATH = "/data/security.db"
   UPLOAD_DIR = "/data/uploads"

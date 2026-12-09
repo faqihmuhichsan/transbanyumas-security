@@ -1,15 +1,13 @@
 /**
- * Rekap Bulanan Profesional (Patroli + Pengajuan Cuti/Izin)
+ * Rekap Bulanan Profesional (Patroli)
  * PT. Banyumas Raya Transportasi ("Trans Banyumas")
  */
 
 let filterRekap = 'semua';
 let cacheRekapData = [];
-let cacheRekapCutiData = [];
 
 async function renderRekap() {
   const box = document.getElementById('listRekap');
-  const cutiBox = document.getElementById('rekapCutiTableBody');
   const filterBulanRekap = document.getElementById('filterBulanRekap');
   const ym = filterBulanRekap ? filterBulanRekap.value : new Date().toISOString().slice(0, 7);
   const [tahun, bulan] = ym.split('-');
@@ -24,14 +22,9 @@ async function renderRekap() {
     }
     if (filterRekap !== 'semua') params.koridor = filterRekap;
 
-    const [lapRes, cutiRes] = await Promise.all([
-      API.laporan.getAll(params),
-      API.cuti.getRekapBulanan({ bulan: ym }),
-    ]);
+    const lapRes = await API.laporan.getAll(params);
 
     cacheRekapData = lapRes?.data || [];
-    const cutiRekap = cutiRes?.data || {};
-    cacheRekapCutiData = cutiRekap.items || [];
 
     // Print header date
     const prEl = document.getElementById('rekapPeriodeLabel');
@@ -47,43 +40,6 @@ async function renderRekap() {
     document.getElementById('rekapBulanTotal').textContent = total;
     document.getElementById('rekapBulanAman').textContent = aman;
     document.getElementById('rekapBulanTemuan').textContent = temuan;
-
-    // Cuti KPIs
-    const elCutiTot = document.getElementById('rekapBulanCutiTotal');
-    const elCutiOk = document.getElementById('rekapBulanCutiDisetujui');
-    const elCutiWait = document.getElementById('rekapBulanCutiMenunggu');
-    if (elCutiTot) elCutiTot.textContent = cutiRekap.total ?? cacheRekapCutiData.length;
-    if (elCutiOk) elCutiOk.textContent = cutiRekap.disetujui ?? 0;
-    if (elCutiWait) elCutiWait.textContent = cutiRekap.menunggu ?? 0;
-
-    // Render Professional Cuti Table inside Rekap
-    if (cutiBox) {
-      if (!cacheRekapCutiData.length) {
-        cutiBox.innerHTML = '<tr><td colspan="7" class="px-4 py-6 text-center text-slate-400 text-xs">Tidak ada pengajuan cuti / izin pada bulan ini.</td></tr>';
-      } else {
-        cutiBox.innerHTML = cacheRekapCutiData.map((c, idx) => {
-          const stBadge = c.status === 'disetujui'
-            ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">Disetujui</span>'
-            : c.status === 'ditolak'
-              ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-100 text-red-800">Ditolak</span>'
-              : '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">Menunggu</span>';
-          return `
-            <tr class="border-t border-slate-100 hover:bg-slate-50">
-              <td class="px-3 py-2.5 text-xs text-slate-500">${idx + 1}</td>
-              <td class="px-3 py-2.5">
-                <p class="text-xs font-extrabold text-slate-900">${c.pemohon_nama}</p>
-                <p class="text-[11px] text-slate-500">ID: ${c.pemohon_no_id}</p>
-              </td>
-              <td class="px-3 py-2.5"><span class="bg-blue-50 text-blue-800 border border-blue-200 px-2 py-0.5 rounded-full text-[11px] font-bold">${c.jenis_permohonan}</span></td>
-              <td class="px-3 py-2.5 text-xs font-semibold text-slate-700 whitespace-nowrap">${c.tgl_mulai} (${c.jumlah_hari || 1} hr)</td>
-              <td class="px-3 py-2.5 text-xs font-bold text-blue-700 whitespace-nowrap">${c.tgl_masuk}</td>
-              <td class="px-3 py-2.5 text-xs text-slate-700 max-w-[200px] truncate">${c.alasan}</td>
-              <td class="px-3 py-2.5">${stBadge}</td>
-            </tr>
-          `;
-        }).join('');
-      }
-    }
 
     // Render Patrol Cards
     if (box) {
@@ -148,18 +104,10 @@ async function shareRekapWA(shiftTarget) {
     temuanTxt += `\n• [${x.koridor}] ${x.titik}: ${x.catatan}${maps}`;
   });
 
-  let cutiTxt = '';
-  if (cacheRekapCutiData.length) {
-    cutiTxt = `\n\n🗓️ *Rekap Cuti / Izin Bulan ${blnText}:* ${cacheRekapCutiData.length} pengajuan`;
-    cacheRekapCutiData.slice(0, 5).forEach(c => {
-      cutiTxt += `\n• ${c.pemohon_nama} (${c.jenis_permohonan} • ${c.tgl_mulai}, Masuk: ${c.tgl_masuk}) [${c.status.toUpperCase()}]`;
-    });
-  }
-
   const jamShift = window.jamShiftText ? window.jamShiftText(shiftTarget) : (shiftTarget === 'Pagi' ? '07:00 - 19:00' : '19:00 - 07:00');
 
   const txt = `🛡️ *PT. BANYUMAS RAYA TRANSPORTASI*
-*REKAP RESMI PATROLI & ABSENSI SECURITY*
+*REKAP RESMI PATROLI SECURITY*
 ━━━━━━━━━━━━━━
 
 📅 *Periode:* ${blnText}
@@ -167,7 +115,7 @@ async function shareRekapWA(shiftTarget) {
 
 📊 *Patroli:* Total ${total}  |  ✅ Aman: ${aman}  |  ⚠️ Temuan: ${temuan}
 ${detailKoridor ? `\n📌 *Rincian per Area:*${detailKoridor}` : ''}
-${temuanTxt ? `\n⚠️ *Daftar Temuan:*${temuanTxt}` : ''}${cutiTxt}
+${temuanTxt ? `\n⚠️ *Daftar Temuan:*${temuanTxt}` : ''}
 
 ━━━━━━━━━━━━━━
 _Pool Terpadu Jl. Sultan Agung No. 11 Purwokerto_`;
@@ -219,36 +167,14 @@ function renderRekapPrint() {
     const db = new Date(String(b.waktu_patroli || b.created_at || '').replace(' ', 'T')).getTime() || 0;
     return da - db;
   });
-  const cuti = cacheRekapCutiData || [];
 
   const total = patroli.length;
   const jmlAman = patroli.filter(x => x.status === 'aman').length;
   const jmlTemuan = patroli.filter(x => x.status === 'temuan').length;
-  const cutiDisetujui = cuti.filter(c => c.status === 'disetujui').length;
-  const cutiMenunggu = cuti.filter(c => !['disetujui', 'ditolak'].includes(c.status)).length;
   const pct = n => total ? `${Math.round((n / total) * 100)}%` : '0%';
 
-  const statusCuti = s => s === 'disetujui' ? 'DISETUJUI' : s === 'ditolak' ? 'DITOLAK' : 'MENUNGGU';
   const statusPatroli = s => s === 'aman' ? 'AMAN' : 'TEMUAN';
   const statusTL = s => s === 'selesai' ? 'Selesai' : s === 'proses' ? 'Diproses' : 'Menunggu';
-
-  const cutiRows = cuti.length ? cuti.map((c, i) => {
-    const periodeCuti = (c.tgl_selesai && c.tgl_selesai !== c.tgl_mulai)
-      ? `${rekapTanggal(c.tgl_mulai)} s/d ${rekapTanggal(c.tgl_selesai)}`
-      : rekapTanggal(c.tgl_mulai);
-    return `
-      <tr>
-        <td class="c">${i + 1}</td>
-        <td>${esc(c.pemohon_nama || '-')}</td>
-        <td class="c">${esc(c.pemohon_no_id || '-')}</td>
-        <td>${esc(c.jenis_permohonan || '-')}</td>
-        <td>${periodeCuti}</td>
-        <td class="c">${esc(c.jumlah_hari || 1)}</td>
-        <td>${rekapTanggal(c.tgl_masuk)}</td>
-        <td>${esc(c.alasan || '-')}</td>
-        <td class="c">${statusCuti(c.status)}</td>
-      </tr>`;
-  }).join('') : '<tr><td colspan="9" class="doc-empty">Tidak ada pengajuan cuti / izin pada periode ini.</td></tr>';
 
   const patroliRows = patroli.length ? patroli.map((x, i) => {
     const waktu = `${rekapTanggal(x.waktu_patroli || x.created_at)}${rekapJam(x.waktu_patroli || x.created_at) ? ' ' + rekapJam(x.waktu_patroli || x.created_at) : ''}`;
@@ -302,7 +228,7 @@ function renderRekapPrint() {
     <div class="doc-rule"></div>
 
     <div class="doc-title">
-      <h1>Laporan Rekapitulasi Patroli Security<br>dan Pengajuan Cuti / Izin</h1>
+      <h1>Laporan Rekapitulasi Patroli Security</h1>
       <p>PERIODE ${esc(periode.toUpperCase())}</p>
     </div>
 
@@ -331,9 +257,6 @@ function renderRekapPrint() {
           <th>Total Laporan Patroli</th>
           <th>Kondisi Aman</th>
           <th>Temuan</th>
-          <th>Pengajuan Cuti / Izin</th>
-          <th>Disetujui</th>
-          <th>Menunggu</th>
         </tr>
       </thead>
       <tbody>
@@ -341,30 +264,12 @@ function renderRekapPrint() {
           <td class="c"><b>${total}</b></td>
           <td class="c"><b>${jmlAman}</b> (${pct(jmlAman)})</td>
           <td class="c"><b>${jmlTemuan}</b> (${pct(jmlTemuan)})</td>
-          <td class="c"><b>${cuti.length}</b></td>
-          <td class="c"><b>${cutiDisetujui}</b></td>
-          <td class="c"><b>${cutiMenunggu}</b></td>
         </tr>
       </tbody>
     </table>
     <p class="doc-note">Persentase kondisi dihitung terhadap total laporan patroli pada periode yang sama.</p>
 
-    <p class="doc-section">II. Rekapitulasi Pengajuan Cuti, Izin &amp; Tukar Shift</p>
-    <table class="doc-table">
-      <colgroup>
-        <col style="width:4%"><col style="width:16%"><col style="width:9%"><col style="width:11%">
-        <col style="width:15%"><col style="width:5%"><col style="width:9%"><col style="width:22%"><col style="width:9%">
-      </colgroup>
-      <thead>
-        <tr>
-          <th>No</th><th>Nama Petugas</th><th>No. ID</th><th>Jenis</th>
-          <th>Tgl Cuti / Izin</th><th>Hari</th><th>Tgl Masuk</th><th>Alasan</th><th>Status</th>
-        </tr>
-      </thead>
-      <tbody>${cutiRows}</tbody>
-    </table>
-
-    <p class="doc-section">III. Rekapitulasi Laporan Patroli Lapangan</p>
+    <p class="doc-section">II. Rekapitulasi Laporan Patroli Lapangan</p>
     <table class="doc-table">
       <colgroup>
         <col style="width:4%"><col style="width:11%"><col style="width:14%"><col style="width:10%">
@@ -379,7 +284,7 @@ function renderRekapPrint() {
       <tbody>${patroliRows}</tbody>
     </table>
 
-    <p class="doc-section">IV. Rekapitulasi Patroli per Area / Koridor</p>
+    <p class="doc-section">III. Rekapitulasi Patroli per Area / Koridor</p>
     <table class="doc-table">
       <colgroup><col style="width:6%"><col style="width:34%"><col style="width:15%"><col style="width:15%"><col style="width:15%"><col style="width:15%"></colgroup>
       <thead>

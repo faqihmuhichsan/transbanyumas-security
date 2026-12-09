@@ -59,22 +59,23 @@ function gantiKamera() {
 function kompresFoto(dataURL, cb) {
   const img = new Image();
   img.onload = () => {
-    // Keep the whole photo, so nothing is cropped or zoomed. Only limit the
-    // long side to 1920 px for HD quality.
-    const max = 1920;
-    let w = img.width;
-    let h = img.height;
-    const longSide = Math.max(w, h);
-    if (longSide > max) {
-      const scale = max / longSide;
-      w = Math.round(w * scale);
-      h = Math.round(h * scale);
-    }
+    // Crop the center to a 9:16 frame at 1080 x 1920 (HD), so every photo
+    // has the same portrait format.
+    const w = 1080;
+    const h = 1920;
+    const targetRatio = w / h;
+    let sw = img.width;
+    let sh = img.height;
+    if (sw / sh > targetRatio) sw = Math.round(sh * targetRatio);
+    else sh = Math.round(sw / targetRatio);
+    const sx = (img.width - sw) / 2;
+    const sy = (img.height - sh) / 2;
+
     const c = document.createElement('canvas');
     c.width = w;
     c.height = h;
     const ctx = c.getContext('2d');
-    ctx.drawImage(img, 0, 0, w, h);
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
 
     c.toBlob((blob) => {
       const compressedUrl = c.toDataURL('image/jpeg', 0.9);
@@ -90,12 +91,12 @@ function jepret() {
   const vw = v.videoWidth || 720;
   const vh = v.videoHeight || 960;
 
-  // Save the whole camera frame, so the photo is not zoomed or cut.
+  // Save the camera frame, then kompresFoto crops it to 9:16.
   c.width = vw;
   c.height = vh;
   c.getContext('2d').drawImage(v, 0, 0, vw, vh);
 
-  // High quality first, so the second resize in kompresFoto keeps the detail.
+  // High quality first, so the 9:16 crop in kompresFoto keeps the detail.
   const rawUrl = c.toDataURL('image/jpeg', 0.95);
   kompresFoto(rawUrl, (kecil, blob) => {
     document.getElementById('hasilFoto').src = kecil;

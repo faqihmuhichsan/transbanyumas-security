@@ -1,7 +1,7 @@
 /**
  * Main Application Logic (Security Dashboard SPA)
  * Multi-device Responsive (HP / Tablet / Laptop), Rich Security Profile Page,
- * Leave/Shift Request Page (Cuti), Shift Management, & Password Management
+ * Shift Management, & Password Management
  * PT. Banyumas Raya Transportasi ("Trans Banyumas")
  */
 
@@ -151,8 +151,6 @@ function simpanShiftEdit() {
 const PAGE_HASH_ROUTES = ['home', 'laporan', 'riwayat', 'rekap', 'profil'];
 
 function showPage(p) {
-  // The cuti form is not available in the security dashboard for now.
-  if (p === 'cuti') p = 'home';
   document.querySelectorAll('.page').forEach(el => el.classList.remove('active'));
   const target = document.getElementById('page-' + p);
   if (target) target.classList.add('active');
@@ -186,7 +184,6 @@ function showPage(p) {
 
   if (p === 'home') renderHome();
   if (p === 'form') renderForm();
-  if (p === 'cuti' && window.initCutiForm) window.initCutiForm();
   if (p === 'laporan') renderLaporan();
   if (p === 'riwayat') renderRiwayat();
   if (p === 'rekap') renderRekap();
@@ -416,16 +413,14 @@ async function renderProfilPage() {
   // Load Personal Monthly Stats & Pool Contact Info
   const ym = new Date().toISOString().slice(0, 7);
   try {
-    const [lapRes, cutiRes, polRes] = await Promise.all([
+    const [lapRes, polRes] = await Promise.all([
       API.laporan.getAll({ user_id: user.id, limit: 200 }),
-      API.cuti.getRekapBulanan({ bulan: ym }),
       API.settings.getPublicPolicy(),
     ]);
     const myReports = (lapRes?.data || []).filter(r => (r.waktu_patroli || r.created_at || '').startsWith(ym));
     setTxt('profStatPatroli', myReports.length);
     setTxt('profStatAman', myReports.filter(r => r.status === 'aman').length);
     setTxt('profStatTemuan', myReports.filter(r => r.status === 'temuan').length);
-    setTxt('profStatCuti', cutiRes?.data?.disetujui ?? 0);
 
     const cfg = polRes?.data;
     if (cfg) {

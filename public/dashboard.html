@@ -417,144 +417,6 @@
         </div>
       </div>
 
-      <!-- ==================== PAGE 3: AMBIL CUTI & FORMULIR IZIN ==================== -->
-      <div id="page-cuti" class="page">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-          <div>
-            <h2 class="font-extrabold text-xl md:text-2xl text-slate-900">Pengajuan Cuti, Izin &amp; Tukar Shift</h2>
-            <p class="text-xs md:text-sm text-slate-600 mt-0.5">Formulir resmi PT. Banyumas Raya Transportasi • otomatis masuk ke Rekap Bulanan</p>
-          </div>
-          <div class="flex gap-2">
-            <button onclick="bukaContohFormulirCuti()" class="bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 px-3.5 py-2.5 rounded-xl font-extrabold text-xs shadow-sm">
-              Lihat Contoh Pengisian
-            </button>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <!-- LEFT: FORMULIR RESMI -->
-          <div class="lg:col-span-7">
-            <form onsubmit="kirimPengajuanCuti(event)" class="bg-white rounded-2xl border-2 border-slate-200 shadow-sm overflow-hidden">
-              <!-- Kop Formulir Resmi -->
-              <div class="bg-[#0F294A] text-white p-4 flex items-center gap-3.5">
-                <div class="w-12 h-12 bg-white rounded-xl p-1 shrink-0">
-                  <img src="assets/img/logo-transbanyumas.png" alt="Logo" class="w-full h-full object-contain">
-                </div>
-                <div class="min-w-0">
-                  <h3 class="text-sm md:text-base font-extrabold tracking-wide leading-tight">PT. BANYUMAS RAYA TRANSPORTASI ("Trans Banyumas")</h3>
-                  <p class="text-[11px] text-blue-200 mt-0.5">FORMULIR PERMOHONAN IZIN / TUKAR LIBUR / TUKAR SHIFT / CUTI / UMUMNYA</p>
-                </div>
-              </div>
-
-              <div class="p-4 md:p-6 space-y-4">
-                <!-- Identitas Pemohon -->
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div class="sm:col-span-1">
-                    <label class="text-xs font-extrabold text-slate-700 block mb-1">Nama Pemohon *</label>
-                    <input id="cutiPemohonNama" required placeholder="Sesuai nama akun" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-900 bg-slate-50">
-                  </div>
-                  <div>
-                    <label class="text-xs font-extrabold text-slate-700 block mb-1">No. ID Karyawan *</label>
-                    <input id="cutiPemohonNoId" required placeholder="Sesuai No. ID akun" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-900 bg-slate-50">
-                  </div>
-                  <div>
-                    <label class="text-xs font-extrabold text-slate-700 block mb-1">Divisi *</label>
-                    <input id="cutiPemohonDivisi" required value="SECURITY" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-900 bg-slate-50">
-                  </div>
-                </div>
-
-                <!-- Jenis Permohonan -->
-                <div>
-                  <label class="text-xs font-extrabold text-slate-700 block mb-2 uppercase">Dengan ini mengajukan permohonan: *</label>
-                  <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    <button type="button" data-jenis="Cuti" onclick="pilihJenisCuti('Cuti', this)" class="jenisCutiBtn py-2.5 px-3 rounded-xl border-2 text-xs font-extrabold transition">Cuti</button>
-                    <button type="button" data-jenis="Izin" onclick="pilihJenisCuti('Izin', this)" class="jenisCutiBtn py-2.5 px-3 rounded-xl border-2 text-xs font-extrabold transition">Izin</button>
-                    <button type="button" data-jenis="Tukar Shift" onclick="pilihJenisCuti('Tukar Shift', this)" class="jenisCutiBtn py-2.5 px-3 rounded-xl border-2 text-xs font-extrabold transition">Tukar Shift</button>
-                    <button type="button" data-jenis="Tukar Libur" onclick="pilihJenisCuti('Tukar Libur', this)" class="jenisCutiBtn py-2.5 px-3 rounded-xl border-2 text-xs font-extrabold transition">Tukar Libur</button>
-                    <button type="button" data-jenis="Long Shift" onclick="pilihJenisCuti('Long Shift', this)" class="jenisCutiBtn py-2.5 px-3 rounded-xl border-2 text-xs font-extrabold transition">Long Shift</button>
-                    <button type="button" data-jenis="Umumnya" onclick="pilihJenisCuti('Umumnya', this)" class="jenisCutiBtn py-2.5 px-3 rounded-xl border-2 text-xs font-extrabold transition">Umumnya</button>
-                  </div>
-                </div>
-
-                <!-- Tanggal Pengajuan, Mulai, Selesai, Masuk -->
-                <div class="bg-blue-50/70 border border-blue-200 rounded-2xl p-4 space-y-3">
-                  <div class="flex items-center justify-between">
-                    <p class="text-xs font-extrabold text-blue-900 uppercase">Jadwal &amp; Tanggal Permohonan</p>
-                    <span id="cutiDurasiBadge" class="text-[11px] font-extrabold bg-blue-700 text-white px-2.5 py-0.5 rounded-full">Durasi: 1 Hari</span>
-                  </div>
-                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label class="text-xs font-bold text-slate-700 block mb-1">Tanggal Pengajuan Cuti *</label>
-                      <input type="date" id="cutiTglPengajuan" required class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm font-bold text-slate-900 bg-white">
-                    </div>
-                    <div>
-                      <label class="text-xs font-bold text-slate-700 block mb-1">Tanggal Masuk Cuti / Kerja *</label>
-                      <input type="date" id="cutiTglMasuk" required class="w-full border border-blue-400 rounded-xl px-3 py-2 text-sm font-extrabold text-blue-800 bg-white">
-                    </div>
-                    <div>
-                      <label class="text-xs font-bold text-slate-700 block mb-1">Dari Tanggal Cuti / Izin *</label>
-                      <input type="date" id="cutiTglMulai" required onchange="updateDurasiCuti(true)" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm font-bold text-slate-900 bg-white">
-                    </div>
-                    <div>
-                      <label class="text-xs font-bold text-slate-700 block mb-1">Sampai Tanggal *</label>
-                      <input type="date" id="cutiTglSelesai" required onchange="updateDurasiCuti(true)" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm font-bold text-slate-900 bg-white">
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Alasan -->
-                <div>
-                  <label class="text-xs font-extrabold text-slate-700 block mb-1">Alasan Pengajuan *</label>
-                  <textarea id="cutiAlasan" required placeholder="Contoh: Menghadiri acara keluarga / Mengantar orang tua berobat / Keperluan mendesak..." class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-900 bg-slate-50 h-20"></textarea>
-                  <div class="flex flex-wrap gap-1.5 mt-2">
-                    <button type="button" onclick="isiContohAlasanCuti('Keperluan keluarga penting (acara keluarga di luar kota).')" class="bg-slate-100 hover:bg-blue-50 border border-slate-300 px-2.5 py-1 rounded-full text-[11px] font-bold">Keperluan Keluarga</button>
-                    <button type="button" onclick="isiContohAlasanCuti('Kondisi kurang sehat / pemeriksaan medis dokter.')" class="bg-slate-100 hover:bg-blue-50 border border-slate-300 px-2.5 py-1 rounded-full text-[11px] font-bold">Sakit / Medis</button>
-                    <button type="button" onclick="isiContohAlasanCuti('Mengurus administrasi keluarga / dokumen pribadi penting.')" class="bg-slate-100 hover:bg-blue-50 border border-slate-300 px-2.5 py-1 rounded-full text-[11px] font-bold">Keperluan Umum</button>
-                  </div>
-                </div>
-
-                <!-- Pengganti -->
-                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2.5">
-                  <div>
-                    <p class="text-xs font-extrabold text-slate-800">Data Rekan Pengganti</p>
-                    <p id="cutiPenggantiHint" class="text-[11px] text-slate-500">(Isi jika ada rekan Security yang menggantikan)</p>
-                  </div>
-                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    <input id="cutiPenggantiNama" placeholder="Nama Pengganti" class="border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold text-slate-900 bg-white">
-                    <input id="cutiPenggantiNoId" placeholder="No. ID Pengganti" class="border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold text-slate-900 bg-white">
-                    <input id="cutiPenggantiDivisi" value="SECURITY" placeholder="Divisi" class="border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold text-slate-900 bg-white">
-                  </div>
-                </div>
-
-                <!-- Pernyataan Tanggung Jawab Resmi -->
-                <label class="flex items-start gap-2.5 bg-amber-50 border border-amber-200 rounded-xl p-3 cursor-pointer">
-                  <input type="checkbox" id="cutiPernyataan" required class="mt-0.5 w-4 h-4 accent-blue-700 shrink-0">
-                  <span class="text-xs text-slate-800 leading-snug font-medium">
-                    <em>"Surat ini dibuat dan diajukan sesuai dengan alasan yang saya ajukan. Apabila saya terbukti bersalah atas pengajuan izin ini, saya siap bertanggung jawab dengan menerima sanksi dari perusahaan."</em>
-                  </span>
-                </label>
-
-                <button type="submit" id="btnKirimCuti" class="w-full bg-blue-700 hover:bg-blue-800 text-white py-3.5 rounded-2xl font-extrabold text-sm shadow-lg shadow-blue-700/20 transition">
-                  Ajukan Formulir Cuti / Izin Sekarang
-                </button>
-              </div>
-            </form>
-          </div>
-
-          <!-- RIGHT: RIWAYAT PENGAJUAN -->
-          <div class="lg:col-span-5 space-y-3">
-            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex items-center justify-between">
-              <div>
-                <h3 class="font-extrabold text-sm md:text-base text-slate-900">Status Pengajuan Saya</h3>
-                <p class="text-[11px] text-slate-500">Klik "Surat Resmi" untuk cetak / simpan PDF</p>
-              </div>
-              <button onclick="renderDaftarCutiSaya()" class="bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-lg text-xs font-bold">Refresh</button>
-            </div>
-            <div id="listCutiSaya" class="space-y-3"></div>
-          </div>
-        </div>
-      </div>
-
       <!-- ==================== PAGE 4: DAFTAR LAPORAN ==================== -->
       <div id="page-laporan" class="page">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -696,7 +558,7 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 class="font-extrabold text-xl md:text-2xl text-slate-900">Rekapitulasi Bulanan</h2>
-            <p class="text-xs md:text-sm text-slate-600">Gabungan Rekap Patroli Lapangan &amp; Pengajuan Cuti / Izin Security</p>
+            <p class="text-xs md:text-sm text-slate-600">Rekap laporan patroli lapangan Security</p>
           </div>
           <div class="flex flex-wrap gap-2">
             <button onclick="window.print()" class="bg-slate-800 hover:bg-slate-900 text-white px-3.5 py-2.5 rounded-xl font-bold text-xs shadow-sm">Cetak Resmi PDF</button>
@@ -711,42 +573,14 @@
             <input id="filterBulanRekap" type="month" onchange="renderRekap()" class="flex-1 border border-slate-300 rounded-xl px-3 py-2.5 text-xs md:text-sm font-bold text-slate-900 bg-slate-50">
             <button onclick="setBulanIniRekap()" class="bg-[#0F294A] text-white px-4 py-2.5 rounded-xl text-xs font-bold">Bulan Ini</button>
           </div>
-          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-center"><p id="rekapBulanTotal" class="font-extrabold text-xl text-slate-900">0</p><p class="text-[11px] font-bold text-slate-600">PATROLI</p></div>
             <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-center"><p id="rekapBulanAman" class="font-extrabold text-xl text-emerald-700">0</p><p class="text-[11px] font-bold text-emerald-800">AMAN</p></div>
             <div class="bg-red-50 border border-red-200 rounded-xl p-3 text-center"><p id="rekapBulanTemuan" class="font-extrabold text-xl text-red-700">0</p><p class="text-[11px] font-bold text-red-800">TEMUAN</p></div>
-            <div class="bg-blue-50 border border-blue-200 rounded-xl p-3 text-center"><p id="rekapBulanCutiTotal" class="font-extrabold text-xl text-blue-700">0</p><p class="text-[11px] font-bold text-blue-800">AJUAN CUTI/IZIN</p></div>
-            <div class="bg-teal-50 border border-teal-200 rounded-xl p-3 text-center"><p id="rekapBulanCutiDisetujui" class="font-extrabold text-xl text-teal-700">0</p><p class="text-[11px] font-bold text-teal-800">CUTI DISETUJUI</p></div>
-            <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-center"><p id="rekapBulanCutiMenunggu" class="font-extrabold text-xl text-amber-700">0</p><p class="text-[11px] font-bold text-amber-800">MENUNGGU</p></div>
           </div>
         </div>
 
-        <!-- Section 1: Tabel Resmi Pengajuan Cuti & Izin Bulan Ini -->
-        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mt-5">
-          <div class="p-4 border-b border-slate-100 flex items-center justify-between">
-            <h3 class="font-extrabold text-sm md:text-base text-slate-900">Rekapitulasi Pengajuan Cuti, Izin &amp; Tukar Shift Bulanan</h3>
-          </div>
-          <div class="overflow-x-auto">
-            <table class="w-full text-left">
-              <thead>
-                <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold text-slate-600 uppercase">
-                  <th class="px-3 py-2.5">No</th>
-                  <th class="px-3 py-2.5">Nama &amp; No. ID</th>
-                  <th class="px-3 py-2.5">Jenis</th>
-                  <th class="px-3 py-2.5">Tgl Cuti/Izin</th>
-                  <th class="px-3 py-2.5">Tgl Masuk</th>
-                  <th class="px-3 py-2.5">Alasan</th>
-                  <th class="px-3 py-2.5">Status</th>
-                </tr>
-              </thead>
-              <tbody id="rekapCutiTableBody">
-                <tr><td colspan="7" class="px-4 py-6 text-center text-xs text-slate-400">Memuat data cuti...</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <!-- Section 2: Rekap Patroli Lapangan -->
+        <!-- Section 1: Rekap Patroli Lapangan -->
         <div class="mt-6">
           <h3 class="font-extrabold text-sm md:text-base text-slate-900 mb-2">Daftar Laporan Patroli Lapangan Bulan Ini</h3>
           <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1 no-print">
@@ -832,7 +666,7 @@
             <!-- Kinerja Bulan Ini -->
             <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
               <p class="text-xs font-extrabold text-slate-700 uppercase mb-3">Ringkasan Kinerja Pribadi (Bulan Ini)</p>
-              <div class="grid grid-cols-4 gap-2 text-center">
+              <div class="grid grid-cols-3 gap-2 text-center">
                 <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
                   <p class="text-lg font-extrabold text-slate-900" id="profStatPatroli">0</p>
                   <p class="text-[10px] font-bold text-slate-500">Patroli</p>
@@ -844,10 +678,6 @@
                 <div class="bg-red-50 border border-red-200 rounded-xl p-2.5">
                   <p class="text-lg font-extrabold text-red-700" id="profStatTemuan">0</p>
                   <p class="text-[10px] font-bold text-red-800">Temuan</p>
-                </div>
-                <div class="bg-blue-50 border border-blue-200 rounded-xl p-2.5">
-                  <p class="text-lg font-extrabold text-blue-700" id="profStatCuti">0</p>
-                  <p class="text-[10px] font-bold text-blue-800">Cuti Acc</p>
                 </div>
               </div>
             </div>
@@ -985,49 +815,6 @@
     </div>
   </nav>
 
-  <!-- Modal Contoh Pengisian Formulir Cuti -->
-  <div id="modalContohCuti" class="hidden fixed inset-0 bg-black/65 z-50 flex items-center justify-center p-4">
-    <div class="bg-white w-full max-w-lg rounded-3xl p-6 shadow-2xl max-h-[90vh] overflow-y-auto animate-popIn">
-      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-        <h3 class="font-extrabold text-base text-slate-900">Contoh Pengisian Formulir Cuti / Izin</h3>
-        <button onclick="tutupModal('modalContohCuti')" class="p-1.5 rounded-lg hover:bg-slate-100 font-bold">✕</button>
-      </div>
-      <div class="mt-4 bg-amber-50 border border-amber-200 rounded-2xl p-4 text-xs text-slate-800 space-y-2">
-        <p class="font-extrabold text-amber-900 uppercase">Panduan Standar PT. Banyumas Raya Transportasi:</p>
-        <div class="grid grid-cols-2 gap-2 bg-white p-3 rounded-xl border border-amber-200">
-          <p><b>Nama:</b> [Nama Petugas Sesuai Akun Login]</p>
-          <p><b>No. ID:</b> [No. ID Karyawan Anda]</p>
-          <p><b>Divisi:</b> [Divisi Anda]</p>
-          <p><b>Jenis:</b> Cuti / Tukar Libur / Umumnya</p>
-          <p><b>Tgl Pengajuan:</b> [Tanggal Pengajuan]</p>
-          <p><b>Tgl Cuti/Izin:</b> [Tanggal Mulai] – [Tanggal Selesai]</p>
-          <p class="col-span-2 text-blue-800"><b>Tgl Masuk Kembali:</b> [Tanggal Masuk Kerja]</p>
-          <p class="col-span-2"><b>Alasan:</b> [Alasan pengajuan Anda]</p>
-          <p class="col-span-2"><b>Pengganti:</b> [Nama rekan pengganti jika ada]</p>
-        </div>
-        <p class="text-[11px] text-slate-600">• Pilih <b>Umumnya</b> apabila keperluan izin tidak masuk ke Cuti Tahunan, Tukar Shift, Tukar Libur, maupun Long Shift.</p>
-      </div>
-      <div class="grid grid-cols-2 gap-2.5 mt-4">
-        <button onclick="terapkanContohKeForm()" class="bg-blue-700 hover:bg-blue-800 text-white py-3 rounded-xl font-extrabold text-xs">Isi Form Dengan Contoh</button>
-        <button onclick="tutupModal('modalContohCuti')" class="bg-slate-100 hover:bg-slate-200 text-slate-800 py-3 rounded-xl font-bold text-xs">Tutup</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Modal Preview & Print Surat Resmi Cuti/Izin -->
-  <div id="modalSuratCuti" class="hidden fixed inset-0 bg-black/65 z-50 flex items-center justify-center p-3 sm:p-4">
-    <div class="bg-white w-full max-w-2xl rounded-3xl p-4 sm:p-6 shadow-2xl max-h-[92vh] overflow-y-auto animate-popIn">
-      <div class="flex items-center justify-between pb-3 mb-3 border-b border-slate-100 no-print">
-        <h3 class="font-extrabold text-base text-slate-900">Dokumen Resmi PT. Trans Banyumas</h3>
-        <div class="flex gap-2">
-          <button onclick="window.print()" class="bg-slate-900 text-white px-3.5 py-2 rounded-xl text-xs font-extrabold">Cetak / PDF</button>
-          <button onclick="tutupModal('modalSuratCuti')" class="bg-slate-100 px-3 py-2 rounded-xl text-xs font-bold">Tutup</button>
-        </div>
-      </div>
-      <div id="isiSuratCutiResmi"></div>
-    </div>
-  </div>
-
   <!-- Modal Privacy Policy in Profil -->
   <div id="modalPrivacyProfil" class="hidden fixed inset-0 bg-black/65 z-50 flex items-center justify-center p-4">
     <div class="bg-white w-full max-w-lg rounded-3xl p-6 shadow-2xl max-h-[85vh] flex flex-col">
@@ -1043,7 +830,7 @@
   <!-- Modal Share Rekap WhatsApp -->
   <div id="modalShare" class="hidden fixed inset-0 bg-black/60 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl animate-popIn">
-      <h3 class="font-extrabold text-base text-slate-900">Share Rekap Patroli &amp; Cuti ke WhatsApp</h3>
+      <h3 class="font-extrabold text-base text-slate-900">Share Rekap Patroli ke WhatsApp</h3>
       <p class="text-xs text-slate-600 mt-1">Pilih shift yang ingin dibagikan:</p>
       <div class="grid grid-cols-2 gap-2.5 mt-4">
         <button onclick="shareRekapWA('Pagi')" class="bg-amber-400 hover:bg-amber-500 text-slate-950 py-3.5 rounded-xl font-extrabold text-xs shadow-sm">SHIFT PAGI<br><span class="font-bold opacity-80">07:00 - 19:00</span></button>
@@ -1142,7 +929,6 @@
   <script src="js/gps.js?v=20261211"></script>
   <script src="js/camera.js?v=20261211"></script>
   <script src="js/laporan.js?v=20261211"></script>
-  <script src="js/cuti.js?v=20261211"></script>
   <script src="js/rekap.js?v=20261211"></script>
   <script src="js/app.js?v=20261211"></script>
 </body>
