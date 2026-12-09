@@ -68,7 +68,9 @@ npm run dev
 ```
 
 ### Akses Aplikasi
-Buka browser: **http://localhost:3000**
+
+- **Production (live):** https://transbanyumas-security.fly.dev/
+- **Lokal:** buka browser ke **http://localhost:3000**
 
 ### Akun Default
 
