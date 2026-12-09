@@ -18,6 +18,18 @@
     }
     .print-only { display: none; }
 
+    /* ===== Pilihan rasio foto di popup kamera ===== */
+    .rasio-opt {
+      padding: 8px 0; border-radius: 12px; border: 1px solid #cbd5e1;
+      background: #f8fafc; color: #0f172a; font-size: 12px; font-weight: 800;
+      transition: all .15s ease;
+    }
+    .rasio-opt:hover { background: #e2e8f0; }
+    .rasio-opt.is-active {
+      background: #0F294A; border-color: #0F294A; color: #fff;
+      box-shadow: 0 2px 8px rgba(15, 41, 74, .25);
+    }
+
     /* ===== Dokumen Resmi Cetak: Rekap Bulanan ===== */
     #rekapPrintArea { font-family: 'Times New Roman', Times, Georgia, serif; color: #000; }
     .doc-kop { display: flex; align-items: center; gap: 14px; }
@@ -855,6 +867,17 @@
         <p class="text-sm font-extrabold text-slate-900">Jepret Foto Bukti</p>
         <button type="button" onclick="tutupKamera()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold">✕</button>
       </div>
+      <div class="px-3.5 pt-3">
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Rasio Foto</span>
+          <span class="text-[10px] font-semibold text-slate-400">Pilih sebelum jepret</span>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <button type="button" data-rasio="9:16" onclick="setRasioFoto('9:16')" class="rasio-opt is-active">9:16</button>
+          <button type="button" data-rasio="1:1" onclick="setRasioFoto('1:1')" class="rasio-opt">1:1</button>
+          <button type="button" data-rasio="3:4" onclick="setRasioFoto('3:4')" class="rasio-opt">3:4</button>
+        </div>
+      </div>
       <div class="p-3.5 space-y-3 overflow-y-auto">
         <div id="kameraLoading" class="aspect-[9/16] w-full rounded-2xl bg-slate-900 text-slate-300 flex flex-col items-center justify-center gap-2">
           <div class="w-8 h-8 rounded-full border-2 border-slate-500 border-t-white animate-spin"></div>
@@ -875,7 +898,7 @@
             <button type="button" onclick="ulangiFoto()" class="bg-slate-200 hover:bg-slate-300 text-slate-900 py-3 rounded-xl font-bold text-xs">Ulangi</button>
           </div>
         </div>
-        <p class="text-[11px] text-slate-500 text-center">Foto diambil dengan rasio potret 9:16.</p>
+        <p id="kameraRasioInfo" class="text-[11px] text-slate-500 text-center">Foto diambil dengan rasio potret 9:16.</p>
       </div>
       <canvas id="canvas" class="hidden"></canvas>
     </div>
@@ -923,13 +946,13 @@
   </div>
 
   <!-- Scripts -->
-  <script src="js/api.js?v=20261211"></script>
-  <script src="js/auth.js?v=20261211"></script>
-  <script src="js/ui.js?v=20261211"></script>
-  <script src="js/gps.js?v=20261211"></script>
-  <script src="js/camera.js?v=20261211"></script>
-  <script src="js/laporan.js?v=20261211"></script>
-  <script src="js/rekap.js?v=20261211"></script>
-  <script src="js/app.js?v=20261211"></script>
+  <script src="js/api.js?v=20261212"></script>
+  <script src="js/auth.js?v=20261212"></script>
+  <script src="js/ui.js?v=20261212"></script>
+  <script src="js/gps.js?v=20261212"></script>
+  <script src="js/camera.js?v=20261212"></script>
+  <script src="js/laporan.js?v=20261212"></script>
+  <script src="js/rekap.js?v=20261212"></script>
+  <script src="js/app.js?v=20261212"></script>
 </body>
 </html>

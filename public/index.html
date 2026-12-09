@@ -34,6 +34,17 @@
     <!-- Maintenance Warning Banner (hidden unless enabled by Super Admin) -->
     <div id="maintenanceAlert" class="hidden mb-4 p-3.5 rounded-xl bg-amber-950/80 border border-amber-600/60 text-amber-200 text-xs font-semibold leading-relaxed"></div>
 
+    <!-- Sesi Aktif: beri pilihan lanjut atau ganti akun, jangan paksa logout -->
+    <div id="sessionBar" class="hidden mb-4 p-3.5 rounded-xl bg-slate-800/90 border border-slate-700 text-slate-200 text-xs font-semibold leading-relaxed">
+      <p class="text-slate-300">Masih masuk sebagai</p>
+      <p id="sessionBarName" class="text-white font-extrabold text-sm mt-0.5"></p>
+      <div class="grid grid-cols-2 gap-2 mt-2.5">
+        <button type="button" onclick="lanjutkanSesi()" class="bg-blue-600 hover:bg-blue-500 text-white py-2 rounded-lg font-bold">Lanjutkan Sesi</button>
+        <button type="button" onclick="Auth.logout()" class="bg-slate-700 hover:bg-slate-600 text-white py-2 rounded-lg font-bold">Keluar</button>
+      </div>
+      <p class="text-[11px] text-slate-400 mt-2">Isi username &amp; kata sandi di bawah untuk masuk dengan akun lain. Sesi lama akan diganti.</p>
+    </div>
+
     <!-- Login Form -->
     <form id="loginForm" onsubmit="handleLoginSubmit(event); return false;" class="space-y-4">
       <div id="loginAlert" class="hidden p-3.5 rounded-xl bg-red-950/80 border border-red-800 text-red-200 text-xs font-semibold"></div>
@@ -145,11 +156,30 @@
     </div>
   </div>
 
-  <script src="js/api.js?v=20261211"></script>
-  <script src="js/auth.js?v=20261211"></script>
-  <script src="js/ui.js?v=20261211"></script>
+  <script src="js/api.js?v=20261212"></script>
+  <script src="js/auth.js?v=20261212"></script>
+  <script src="js/ui.js?v=20261212"></script>
   <script>
-    Auth.redirectIfAuthenticated();
+    // Jangan langsung lempar sesi lama ke dashboard: tampilkan dulu pilihannya,
+    // supaya bisa masuk dengan role lain tanpa logout paksa.
+    (function initExistingSession() {
+      const user = API.getUser();
+      if (!API.getToken() || !user) return;
+      const bar = document.getElementById('sessionBar');
+      if (!bar) return;
+      const nama = user.nama_lengkap || user.username || 'Pengguna';
+      const role = user.role_label || user.role || '';
+      document.getElementById('sessionBarName').textContent = role ? `${nama} • ${role}` : nama;
+      bar.dataset.target = Auth.getTargetPage(user);
+      bar.classList.remove('hidden');
+    })();
+
+    function lanjutkanSesi() {
+      const bar = document.getElementById('sessionBar');
+      const target = (bar && bar.dataset.target) || 'dashboard.html';
+      window.location.href = Auth.getRedirectUrl(target);
+    }
+
     document.getElementById('loginDate').textContent = tanggalIndo();
 
     (function initRememberUsername() {

@@ -7,6 +7,42 @@ let fotoList = []; // stores compressed DataURLs
 let fotoBlobs = []; // stores compressed Blobs
 let stream = null;
 let facing = 'environment';
+
+// Photo ratio options. Every proof photo is cropped to the chosen ratio.
+const RASIO_FOTO = {
+  '9:16': { w: 1080, h: 1920, label: 'potret 9:16' },
+  '1:1': { w: 1080, h: 1080, label: 'persegi 1:1' },
+  '3:4': { w: 1080, h: 1440, label: 'potret 3:4' },
+};
+let rasioAktif = '9:16';
+
+function setRasioFoto(rasio) {
+  const cfg = RASIO_FOTO[rasio];
+  if (!cfg) return;
+  rasioAktif = rasio;
+
+  const ar = `${cfg.w} / ${cfg.h}`;
+  ['video', 'hasilFoto', 'kameraLoading'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.style.aspectRatio = ar;
+  });
+
+  document.querySelectorAll('[data-rasio]').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.getAttribute('data-rasio') === rasio);
+  });
+
+  const info = document.getElementById('kameraRasioInfo');
+  if (info) info.textContent = `Foto diambil dengan rasio ${cfg.label}.`;
+
+  // If a shot is already on screen, crop it again with the new ratio.
+  const hasilBox = document.getElementById('hasilBox');
+  if (window._lastRawCapture && hasilBox && !hasilBox.classList.contains('hidden')) {
+    kompresFoto(window._lastRawCapture, (kecil, blob) => {
+      document.getElementById('hasilFoto').src = kecil;
+      window._lastCapturedBlob = blob;
+    });
+  }
+}
 let lightboxList = [];
 let lightboxIdx = 0;
 let lightboxJudul = '';
@@ -57,12 +93,12 @@ function gantiKamera() {
 }
 
 function kompresFoto(dataURL, cb) {
+  const cfg = RASIO_FOTO[rasioAktif] || RASIO_FOTO['9:16'];
   const img = new Image();
   img.onload = () => {
-    // Crop the center to a 9:16 frame at 1080 x 1920 (HD), so every photo
-    // has the same portrait format.
-    const w = 1080;
-    const h = 1920;
+    // Crop the center of the source to the chosen ratio (HD size).
+    const w = cfg.w;
+    const h = cfg.h;
     const targetRatio = w / h;
     let sw = img.width;
     let sh = img.height;
@@ -91,13 +127,15 @@ function jepret() {
   const vw = v.videoWidth || 720;
   const vh = v.videoHeight || 960;
 
-  // Save the camera frame, then kompresFoto crops it to 9:16.
+  // Save the camera frame, then kompresFoto crops it to the chosen ratio.
+  window._lastRawCapture = null;
   c.width = vw;
   c.height = vh;
   c.getContext('2d').drawImage(v, 0, 0, vw, vh);
 
-  // High quality first, so the 9:16 crop in kompresFoto keeps the detail.
+  // High quality first, so the crop in kompresFoto keeps the detail.
   const rawUrl = c.toDataURL('image/jpeg', 0.95);
+  window._lastRawCapture = rawUrl;
   kompresFoto(rawUrl, (kecil, blob) => {
     document.getElementById('hasilFoto').src = kecil;
     window._lastCapturedBlob = blob;
@@ -259,6 +297,7 @@ async function copyImageSrcToClipboard(src) {
   await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
 }
 
+window.setRasioFoto = setRasioFoto;
 window.bukaKamera = bukaKamera;
 window.hentikanKamera = hentikanKamera;
 window.tutupKamera = tutupKamera;
