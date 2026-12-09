@@ -55,9 +55,19 @@ function gantiKamera() {
 function kompresFoto(dataURL, cb) {
   const img = new Image();
   img.onload = () => {
+    // Crop the centre to a 9:16 portrait photo, so every photo has the same
+    // shape. This also crops photos that come from the phone gallery.
+    const targetRatio = 9 / 16;
+    let cw = img.width;
+    let ch = img.height;
+    if (cw / ch > targetRatio) cw = Math.round(ch * targetRatio);
+    else ch = Math.round(cw / targetRatio);
+    const sx = Math.round((img.width - cw) / 2);
+    const sy = Math.round((img.height - ch) / 2);
+
     const max = 1000;
-    let w = img.width;
-    let h = img.height;
+    let w = cw;
+    let h = ch;
     if (w > max) {
       h = Math.round((h * max) / w);
       w = max;
@@ -66,7 +76,7 @@ function kompresFoto(dataURL, cb) {
     c.width = w;
     c.height = h;
     const ctx = c.getContext('2d');
-    ctx.drawImage(img, 0, 0, w, h);
+    ctx.drawImage(img, sx, sy, cw, ch, 0, 0, w, h);
 
     c.toBlob((blob) => {
       const compressedUrl = c.toDataURL('image/jpeg', 0.72);
