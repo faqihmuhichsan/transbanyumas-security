@@ -492,7 +492,7 @@ async function loadKoridorList() {
 }
 
 function populateKoridorDropdowns() {
-    const selectors = ['report-koridor-filter', 'user-koridor'];
+    const selectors = ['report-koridor-filter'];
     selectors.forEach(id => {
         const el = document.getElementById(id);
         if (!el) return;
@@ -1201,18 +1201,17 @@ async function openUserModal(user = null) {
         document.getElementById('user-divisi').value = user.divisi || 'SECURITY';
         document.getElementById('user-role').value = user.role || '';
         document.getElementById('user-nohp').value = user.no_hp || user.noHp || '';
-        document.getElementById('user-koridor').value = user.koridor_default || user.koridor || '';
 
         // Non Super Admin may only view the data and reset the password here.
         ['user-nama', 'user-noid', 'user-divisi', 'user-nohp'].forEach(id => {
             const el = document.getElementById(id);
             if (el) el.readOnly = limitedView;
         });
-        ['user-role', 'user-koridor'].forEach(id => {
-            const el = document.getElementById(id);
-            if (el) el.disabled = limitedView;
-        });
+        const roleSelect = document.getElementById('user-role');
+        if (roleSelect) roleSelect.disabled = limitedView;
         if (submitBtn) submitBtn.classList.toggle('hidden', limitedView);
+
+        setUserResetMode('default');
 
         const showReset = canResetUserPassword(user.role);
         if (resetSection) resetSection.classList.toggle('hidden', !showReset);
@@ -1234,10 +1233,8 @@ async function openUserModal(user = null) {
             const el = document.getElementById(id);
             if (el) el.readOnly = false;
         });
-        ['user-role', 'user-koridor'].forEach(id => {
-            const el = document.getElementById(id);
-            if (el) el.disabled = false;
-        });
+        const roleSelect = document.getElementById('user-role');
+        if (roleSelect) roleSelect.disabled = false;
         if (submitBtn) submitBtn.classList.remove('hidden');
         if (resetSection) resetSection.classList.add('hidden');
         const divisiInput = document.getElementById('user-divisi');
@@ -1274,7 +1271,6 @@ async function saveUser(event) {
         divisi: document.getElementById('user-divisi').value.trim() || suggestedDivisiForRole(document.getElementById('user-role').value),
         role: document.getElementById('user-role').value,
         no_hp: document.getElementById('user-nohp').value.trim(),
-        koridor_default: document.getElementById('user-koridor').value,
     };
 
     if (!data.username || !data.nama_lengkap || !data.role) {
@@ -1359,14 +1355,57 @@ async function deleteUser(userId, userName) {
     }
 }
 
+function getUserResetMode() {
+    return document.querySelector('input[name="user-reset-mode"]:checked')?.value || 'default';
+}
+
+function toggleUserResetMode() {
+    setUserResetMode(getUserResetMode());
+}
+
+function setUserResetMode(mode) {
+    const useDefault = mode !== 'manual';
+    const radioDefault = document.querySelector('input[name="user-reset-mode"][value="default"]');
+    const radioManual = document.querySelector('input[name="user-reset-mode"][value="manual"]');
+    if (radioDefault) radioDefault.checked = useDefault;
+    if (radioManual) radioManual.checked = !useDefault;
+    document.getElementById('user-reset-manual')?.classList.toggle('hidden', useDefault);
+    const btn = document.getElementById('user-reset-btn');
+    if (btn) btn.textContent = useDefault ? 'Reset Sandi ke Sandi Sementara' : 'Simpan Sandi Baru';
+    if (useDefault) {
+        ['user-reset-password', 'user-reset-password-confirm'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.value = '';
+        });
+    }
+}
+
 async function resetPasswordFromEditModal() {
     const user = AdminState.editingUser;
     if (!user || !canResetUserPassword(user.role)) return;
 
+    const useDefault = getUserResetMode() !== 'manual';
+    let newPassword = '';
+
+    if (!useDefault) {
+        newPassword = document.getElementById('user-reset-password')?.value || '';
+        const confirmPassword = document.getElementById('user-reset-password-confirm')?.value || '';
+        if (newPassword.length < 6) {
+            showToast('Sandi baru minimal 6 karakter.', 'warning');
+            return;
+        }
+        if (newPassword !== confirmPassword) {
+            showToast('Konfirmasi sandi tidak cocok.', 'warning');
+            return;
+        }
+    }
+
     const confirmed = await showConfirmDialog(
-        'Reset Sandi Petugas',
-        `Sandi akun "${user.username}" akan diganti sandi sementara standar. Data user lain tidak berubah. Lanjutkan?`,
-        'Reset Sandi',
+        useDefault ? 'Reset Sandi Petugas' : 'Ganti Sandi Petugas',
+        useDefault
+            ? `Sandi akun "${user.username}" akan diganti sandi sementara standar. Data user lain tidak berubah. Lanjutkan?`
+            : `Sandi akun "${user.username}" akan langsung diganti dengan sandi baru dari Anda. Data user lain tidak berubah. Lanjutkan?`,
+        useDefault ? 'Reset Sandi' : 'Simpan Sandi',
         'bg-amber-600 hover:bg-amber-700'
     );
     if (!confirmed) return;
@@ -1375,14 +1414,23 @@ async function resetPasswordFromEditModal() {
     if (btn) { btn.disabled = true; btn.textContent = 'Memproses...'; }
 
     try {
-        const res = await apiCall('PUT', `/api/users/${user.id || user._id}/reset-password`, { use_default_password: true });
-        const tempPassword = res?.data?.temporary_password || await loadResetPasswordDefault(true);
-        showResetPasswordResult(user.nama_lengkap || user.username, tempPassword);
+        const payload = useDefault
+            ? { use_default_password: true }
+            : { password: newPassword, must_change_password: false };
+        const res = await apiCall('PUT', `/api/users/${user.id || user._id}/reset-password`, payload);
+        const tempPassword = res?.data?.temporary_password || newPassword || await loadResetPasswordDefault(true);
+        if (useDefault) {
+            showResetPasswordResult(user.nama_lengkap || user.username, tempPassword);
+        } else {
+            showToast(`Sandi "${user.username}" berhasil diganti.`, 'success');
+        }
+        setUserResetMode('default');
         await loadUsers();
     } catch (err) {
         showToast(err.message || 'Gagal reset password', 'error');
     } finally {
-        if (btn) { btn.disabled = false; btn.textContent = 'Reset Sandi ke Sandi Sementara'; }
+        if (btn) btn.disabled = false;
+        setUserResetMode(useDefault ? 'default' : 'manual');
     }
 }
 

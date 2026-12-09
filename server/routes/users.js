@@ -426,15 +426,19 @@ router.put('/:id/reset-password', requireAdminPanel(), (req, res) => {
     return res.status(400).json({ success: false, message: 'Password baru minimal 6 karakter.' });
   }
 
+  // A password typed directly by the admin is final; a shared temporary
+  // password must still be replaced by the officer after login.
+  const mustChange = useDefault || req.body.must_change_password !== false ? 1 : 0;
+
   User.updatePassword(id, hashPassword(newPass));
-  User.setMustChangePassword(id, 1);
+  User.setMustChangePassword(id, mustChange);
 
   auditLog({
     userId: req.user.id,
     action: 'RESET_PASSWORD',
     targetTable: 'users',
     targetId: id,
-    detail: { username: existing.username, use_default_password: useDefault, must_change_password: true },
+    detail: { username: existing.username, use_default_password: useDefault, must_change_password: !!mustChange },
     ipAddress: req.ip,
     userAgent: req.headers['user-agent'],
   });
@@ -443,10 +447,10 @@ router.put('/:id/reset-password', requireAdminPanel(), (req, res) => {
     success: true,
     message: useDefault
       ? 'Sandi sementara berhasil direset. Petugas wajib menggantinya setelah login.'
-      : 'Password berhasil direset. Petugas wajib menggantinya setelah login.',
+      : 'Password baru berhasil disimpan.',
     data: {
       temporary_password: newPass,
-      must_change_password: true,
+      must_change_password: !!mustChange,
     },
   });
 });

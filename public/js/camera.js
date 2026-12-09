@@ -20,7 +20,15 @@ function hentikanKamera() {
   if (el) el.classList.add('hidden');
 }
 
+function tutupKamera() {
+  hentikanKamera();
+  document.getElementById('modalKamera')?.classList.add('hidden');
+}
+
 async function bukaKamera() {
+  const modal = document.getElementById('modalKamera');
+  if (modal) modal.classList.remove('hidden');
+  document.getElementById('kameraLoading')?.classList.remove('hidden');
   try {
     hentikanKamera();
     stream = await navigator.mediaDevices.getUserMedia({
@@ -29,10 +37,12 @@ async function bukaKamera() {
     });
     const video = document.getElementById('video');
     video.srcObject = stream;
+    document.getElementById('kameraLoading')?.classList.add('hidden');
     document.getElementById('kameraAktif').classList.remove('hidden');
-    document.getElementById('kameraPlaceholder').classList.add('hidden');
+    document.getElementById('kameraPlaceholder')?.classList.add('hidden');
     document.getElementById('hasilBox').classList.add('hidden');
   } catch {
+    tutupKamera();
     showToast('Kamera tidak tersedia/ditolak. Gunakan tombol PILIH GALERI.', 'warn');
   }
 }
@@ -69,9 +79,23 @@ function kompresFoto(dataURL, cb) {
 function jepret() {
   const v = document.getElementById('video');
   const c = document.getElementById('canvas');
-  c.width = v.videoWidth || 640;
-  c.height = v.videoHeight || 480;
-  c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+  const vw = v.videoWidth || 720;
+  const vh = v.videoHeight || 960;
+
+  // Crop the centre of the camera frame to a 3:4 portrait photo.
+  const targetRatio = 3 / 4;
+  let sw = vw;
+  let sh = Math.round(vw / targetRatio);
+  if (sh > vh) {
+    sh = vh;
+    sw = Math.round(vh * targetRatio);
+  }
+  const sx = Math.round((vw - sw) / 2);
+  const sy = Math.round((vh - sh) / 2);
+
+  c.width = sw;
+  c.height = sh;
+  c.getContext('2d').drawImage(v, sx, sy, sw, sh, 0, 0, sw, sh);
 
   const rawUrl = c.toDataURL('image/jpeg', 0.85);
   kompresFoto(rawUrl, (kecil, blob) => {
@@ -89,7 +113,8 @@ function pakaiFoto() {
     tambahFoto(src, window._lastCapturedBlob);
   }
   document.getElementById('hasilBox').classList.add('hidden');
-  document.getElementById('kameraPlaceholder').classList.add('hidden');
+  document.getElementById('kameraPlaceholder')?.classList.add('hidden');
+  tutupKamera();
 }
 
 function ulangiFoto() {
@@ -236,6 +261,7 @@ async function copyImageSrcToClipboard(src) {
 
 window.bukaKamera = bukaKamera;
 window.hentikanKamera = hentikanKamera;
+window.tutupKamera = tutupKamera;
 window.gantiKamera = gantiKamera;
 window.jepret = jepret;
 window.pakaiFoto = pakaiFoto;

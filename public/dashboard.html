@@ -333,25 +333,9 @@
                 <p class="text-sm font-extrabold text-slate-800">Ambil foto kondisi di lokasi</p>
                 <p class="text-xs text-slate-600 mt-0.5">Otomatis dikompres &amp; siap dikirim ke WhatsApp &amp; Server</p>
               </div>
-              <div id="kameraAktif" class="hidden mt-3">
-                <video id="video" autoplay playsinline class="w-full h-60 md:h-72 object-cover rounded-2xl bg-black"></video>
-                <div class="grid grid-cols-3 gap-2 mt-2.5">
-                  <button onclick="gantiKamera()" class="bg-slate-200 hover:bg-slate-300 text-slate-900 py-3 rounded-xl font-bold text-xs">Balik Kamera</button>
-                  <button onclick="jepret()" class="bg-red-600 hover:bg-red-700 text-white py-3 rounded-xl font-extrabold text-xs shadow">Ambil Foto</button>
-                  <button onclick="hentikanKamera()" class="bg-slate-200 hover:bg-slate-300 text-slate-900 py-3 rounded-xl font-bold text-xs">Tutup</button>
-                </div>
-              </div>
-              <div id="hasilBox" class="hidden mt-3">
-                <img id="hasilFoto" class="w-full h-60 md:h-72 object-cover rounded-2xl border border-slate-200">
-                <div class="grid grid-cols-2 gap-2 mt-2.5">
-                  <button onclick="pakaiFoto()" class="bg-emerald-600 hover:bg-emerald-700 text-white py-3 rounded-xl font-extrabold text-xs shadow">Pakai Foto Ini</button>
-                  <button onclick="ulangiFoto()" class="bg-slate-200 hover:bg-slate-300 text-slate-900 py-3 rounded-xl font-bold text-xs">Ulangi</button>
-                </div>
-              </div>
-              <canvas id="canvas" class="hidden"></canvas>
               <div id="galeriFoto" class="grid grid-cols-3 sm:grid-cols-4 gap-2.5 mt-3"></div>
               <div class="grid grid-cols-2 gap-2.5 mt-3">
-                <button onclick="bukaKamera()" class="bg-[#0F294A] hover:bg-slate-800 text-white py-3 rounded-xl font-extrabold text-xs md:text-sm shadow transition">Buka Kamera</button>
+                <button onclick="bukaKamera()" class="bg-[#0F294A] hover:bg-slate-800 text-white py-3 rounded-xl font-extrabold text-xs md:text-sm shadow transition">Jepret Foto</button>
                 <label class="bg-white border-2 border-slate-300 hover:bg-slate-50 text-slate-900 py-3 rounded-xl font-extrabold text-xs md:text-sm text-center cursor-pointer transition flex items-center justify-center">
                   Pilih dari Galeri
                   <input type="file" accept="image/*" multiple onchange="previewGaleri(event)" class="hidden">
@@ -1090,6 +1074,39 @@
     <div class="bg-white w-full max-w-xl rounded-t-3xl sm:rounded-3xl p-5 md:p-6 max-h-[90vh] overflow-y-auto shadow-2xl">
       <div id="isiDetail"></div>
       <button onclick="tutupModal('modalDetail')" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-800 py-3 rounded-xl font-bold text-sm mt-3">Tutup</button>
+    </div>
+  </div>
+
+  <!-- Popup Kamera (potret 3:4) -->
+  <div id="modalKamera" class="hidden fixed inset-0 bg-black/85 z-[65] flex items-center justify-center p-3">
+    <div class="bg-white w-full max-w-sm rounded-3xl shadow-2xl overflow-hidden max-h-[94vh] flex flex-col">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-slate-100">
+        <p class="text-sm font-extrabold text-slate-900">Jepret Foto Bukti</p>
+        <button type="button" onclick="tutupKamera()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold">✕</button>
+      </div>
+      <div class="p-3.5 space-y-3 overflow-y-auto">
+        <div id="kameraLoading" class="aspect-[3/4] w-full rounded-2xl bg-slate-900 text-slate-300 flex flex-col items-center justify-center gap-2">
+          <div class="w-8 h-8 rounded-full border-2 border-slate-500 border-t-white animate-spin"></div>
+          <p class="text-xs font-bold">Menyiapkan kamera…</p>
+        </div>
+        <div id="kameraAktif" class="hidden space-y-3">
+          <video id="video" autoplay playsinline muted class="w-full aspect-[3/4] object-cover rounded-2xl bg-black"></video>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" onclick="gantiKamera()" class="bg-slate-200 hover:bg-slate-300 text-slate-900 py-3 rounded-xl font-bold text-xs">Balik</button>
+            <button type="button" onclick="jepret()" class="bg-red-600 hover:bg-red-700 text-white py-3 rounded-xl font-extrabold text-xs shadow">Jepret</button>
+            <button type="button" onclick="tutupKamera()" class="bg-slate-200 hover:bg-slate-300 text-slate-900 py-3 rounded-xl font-bold text-xs">Batal</button>
+          </div>
+        </div>
+        <div id="hasilBox" class="hidden space-y-3">
+          <img id="hasilFoto" class="w-full aspect-[3/4] object-cover rounded-2xl border border-slate-200">
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" onclick="pakaiFoto()" class="bg-emerald-600 hover:bg-emerald-700 text-white py-3 rounded-xl font-extrabold text-xs shadow">Pakai Foto Ini</button>
+            <button type="button" onclick="ulangiFoto()" class="bg-slate-200 hover:bg-slate-300 text-slate-900 py-3 rounded-xl font-bold text-xs">Ulangi</button>
+          </div>
+        </div>
+        <p class="text-[11px] text-slate-500 text-center">Foto diambil dengan rasio potret 3:4.</p>
+      </div>
+      <canvas id="canvas" class="hidden"></canvas>
     </div>
   </div>
 
