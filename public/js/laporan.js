@@ -120,7 +120,7 @@ async function kirimLaporan() {
     const previewWrap = document.getElementById('suksesFotoPreview');
     if (previewWrap) {
       previewWrap.innerHTML = (window.lastSavedUrls || []).map((src, i) => `
-        <img src="${API.resolveMediaUrl(src)}" onclick="bukaLightboxFoto(${i}, 'saved')" class="w-16 h-16 object-cover rounded-xl border border-slate-200 shadow-sm cursor-pointer shrink-0">
+        <img src="${API.resolveMediaUrl(src)}" onclick="bukaLightboxFoto(${i}, 'saved')" class="w-12 aspect-[9/16] object-cover rounded-xl border border-slate-200 shadow-sm cursor-pointer shrink-0">
       `).join('');
     }
 
