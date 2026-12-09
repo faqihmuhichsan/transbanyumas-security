@@ -144,11 +144,6 @@
                         <span>Semua Laporan</span>
                     </button>
                 </li>
-                <li data-perm="approve_cuti">
-                    <button onclick="navigateTo('cuti-admin')" data-nav="cuti-admin" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors hover:bg-sidebar-hover text-slate-300 hover:text-white">
-                        <span>Cuti & Izin Petugas</span>
-                    </button>
-                </li>
                 <li data-perm="view_all_reports">
                     <button onclick="navigateTo('stats')" data-nav="stats" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors hover:bg-sidebar-hover text-slate-300 hover:text-white">
                         <span>Statistik & Rekap</span>
@@ -565,87 +560,6 @@
                 </div>
             </div>
 
-            <!-- ==================== CUTI & IZIN PETUGAS PAGE ==================== -->
-            <div id="page-cuti-admin" class="page-content hidden fade-in">
-                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-                    <div>
-                        <h3 class="text-xl font-extrabold text-slate-900">Pengajuan Cuti, Izin &amp; Tukar Shift Security</h3>
-                        <p class="text-sm text-slate-600 mt-1">Verifikasi permohonan resmi PT. Banyumas Raya Transportasi & cetak surat persetujuan</p>
-                    </div>
-                    <div class="flex gap-2 no-print">
-                        <button id="btn-export-cuti-csv" onclick="exportCutiCSV()" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-bold transition-colors">
-                            Export CSV Cuti
-                        </button>
-                    </div>
-                </div>
-
-                <!-- Summary KPIs -->
-                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5 mb-5">
-                    <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
-                        <p class="text-xs font-bold text-slate-500 uppercase">Total Pengajuan</p>
-                        <p class="text-2xl font-extrabold text-slate-900 mt-1" id="cuti-stat-total">0</p>
-                    </div>
-                    <div class="bg-white rounded-2xl p-4 border border-amber-200 shadow-sm">
-                        <p class="text-xs font-bold text-amber-700 uppercase">Menunggu Acc</p>
-                        <p class="text-2xl font-extrabold text-amber-600 mt-1" id="cuti-stat-pending">0</p>
-                    </div>
-                    <div class="bg-white rounded-2xl p-4 border border-emerald-200 shadow-sm">
-                        <p class="text-xs font-bold text-emerald-700 uppercase">Disetujui</p>
-                        <p class="text-2xl font-extrabold text-emerald-600 mt-1" id="cuti-stat-approved">0</p>
-                    </div>
-                    <div class="bg-white rounded-2xl p-4 border border-red-200 shadow-sm">
-                        <p class="text-xs font-bold text-red-700 uppercase">Ditolak</p>
-                        <p class="text-2xl font-extrabold text-red-600 mt-1" id="cuti-stat-rejected">0</p>
-                    </div>
-                </div>
-
-                <!-- Filters -->
-                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 mb-4 no-print">
-                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                        <input type="text" id="cuti-search" placeholder="Cari nama, No. ID, atau alasan..." class="px-3.5 py-2 border border-slate-300 rounded-xl text-sm" oninput="filterCutis()">
-                        <input type="month" id="cuti-month-filter" class="px-3.5 py-2 border border-slate-300 rounded-xl text-sm" onchange="loadCutis()">
-                        <select id="cuti-jenis-filter" class="px-3.5 py-2 border border-slate-300 rounded-xl text-sm font-medium" onchange="filterCutis()">
-                            <option value="">Semua Jenis Permohonan</option>
-                            <option value="Cuti">Cuti</option>
-                            <option value="Izin">Izin</option>
-                            <option value="Tukar Shift">Tukar Shift</option>
-                            <option value="Tukar Libur">Tukar Libur</option>
-                            <option value="Long Shift">Long Shift</option>
-                            <option value="Umumnya">Umumnya</option>
-                        </select>
-                        <select id="cuti-status-filter" class="px-3.5 py-2 border border-slate-300 rounded-xl text-sm font-medium" onchange="filterCutis()">
-                            <option value="">Semua Status</option>
-                            <option value="menunggu">⏳ Menunggu Persetujuan</option>
-                            <option value="disetujui">Disetujui</option>
-                            <option value="ditolak">Ditolak</option>
-                        </select>
-                    </div>
-                </div>
-
-                <!-- Cuti Table -->
-                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-                    <div class="table-responsive">
-                        <table class="w-full">
-                            <thead>
-                                <tr class="bg-slate-50 border-b border-slate-200 text-left">
-                                    <th class="px-3 py-3 text-xs font-bold text-slate-600 uppercase">No</th>
-                                    <th class="px-3 py-3 text-xs font-bold text-slate-600 uppercase">Tgl Pengajuan</th>
-                                    <th class="px-3 py-3 text-xs font-bold text-slate-600 uppercase">Pemohon & No. ID</th>
-                                    <th class="px-3 py-3 text-xs font-bold text-slate-600 uppercase">Jenis</th>
-                                    <th class="px-3 py-3 text-xs font-bold text-slate-600 uppercase">Periode Cuti & Tgl Masuk</th>
-                                    <th class="px-3 py-3 text-xs font-bold text-slate-600 uppercase">Pengganti</th>
-                                    <th class="px-3 py-3 text-xs font-bold text-slate-600 uppercase">Status</th>
-                                    <th class="px-3 py-3 text-xs font-bold text-slate-600 uppercase text-center no-print">Aksi</th>
-                                </tr>
-                            </thead>
-                            <tbody id="cuti-admin-table-body">
-                                <tr><td colspan="8" class="px-4 py-8 text-center text-slate-400">Memuat pengajuan cuti...</td></tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-
             <!-- ==================== STATISTIK PAGE ==================== -->
             <div id="page-stats" class="page-content hidden fade-in">
                 <!-- Dokumen resmi untuk Cetak / Save PDF -->
@@ -654,7 +568,7 @@
                 <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
                     <div>
                         <h3 class="text-xl font-extrabold text-slate-900">Statistik & Rekapitulasi Bulanan Profesional</h3>
-                        <p class="text-sm text-slate-600 mt-1">Rekap gabungan Patroli, Bukti Foto, serta Pengajuan Cuti / Izin Security per periode</p>
+                        <p class="text-sm text-slate-600 mt-1">Rekap gabungan Patroli & Bukti Foto per periode</p>
                     </div>
                     <div class="flex flex-wrap gap-2 no-print">
                         <input type="month" id="stats-month" class="px-4 py-2 border border-slate-300 rounded-xl text-sm font-semibold focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none bg-white" onchange="loadStats()">
@@ -684,18 +598,13 @@
                         <p class="text-xs text-red-700 font-bold uppercase">Laporan Temuan</p>
                         <p class="text-3xl font-extrabold text-red-600 mt-2" id="stats-temuan">0</p>
                     </div>
-                    <div class="bg-white rounded-2xl p-5 shadow-sm border border-blue-200 text-center">
-                        <p class="text-xs text-blue-700 font-bold uppercase">Cuti / Izin Disetujui</p>
-                        <p class="text-3xl font-extrabold text-blue-700 mt-2" id="stats-cuti-acc">0</p>
-                        <p class="text-[11px] text-slate-500 mt-1" id="stats-cuti-hari">0 hari total</p>
-                    </div>
                 </div>
 
                 <!-- Tabel Rekapitulasi Profesional Gabungan Per Petugas -->
                 <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden mb-6">
                     <div class="p-4 border-b border-slate-100 flex items-center justify-between">
                         <div>
-                            <h4 class="font-extrabold text-slate-900">Tabel Rekapitulasi Kinerja Patroli &amp; Cuti/Izin Per Petugas</h4>
+                            <h4 class="font-extrabold text-slate-900">Tabel Rekapitulasi Kinerja Patroli Per Petugas</h4>
                             <p class="text-xs text-slate-500">Format resmi untuk laporan bulanan ke Kepala Operasional & HRD PT. Banyumas Raya Transportasi</p>
                         </div>
                     </div>
@@ -708,12 +617,10 @@
                                     <th class="px-4 py-3 text-xs font-bold text-slate-600 uppercase">Koridor</th>
                                     <th class="px-4 py-3 text-xs font-bold text-slate-600 uppercase text-center">Total Patroli</th>
                                     <th class="px-4 py-3 text-xs font-bold text-slate-600 uppercase text-center">Aman / Temuan</th>
-                                    <th class="px-4 py-3 text-xs font-bold text-slate-600 uppercase text-center">Cuti / Izin Acc</th>
-                                    <th class="px-4 py-3 text-xs font-bold text-slate-600 uppercase text-center">Total Hari Off</th>
                                 </tr>
                             </thead>
                             <tbody id="stats-unified-table-body">
-                                <tr><td colspan="7" class="px-4 py-8 text-center text-slate-400">Memuat tabel rekap...</td></tr>
+                                <tr><td colspan="5" class="px-4 py-8 text-center text-slate-400">Memuat tabel rekap...</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -829,7 +736,7 @@
                         <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
                             <div class="p-4 border-b border-slate-100 bg-slate-50">
                                 <h4 class="font-extrabold text-slate-900">Standar Operasional, Shift &amp; Verifikasi</h4>
-                                <p class="text-xs text-slate-500 mt-0.5">Nilai ini dipakai dashboard petugas, formulir patroli, dan pengajuan cuti/izin.</p>
+                                                                        <p class="text-xs text-slate-500 mt-0.5">Nilai ini dipakai dashboard petugas dan formulir patroli.</p>
                             </div>
                             <div class="p-5 space-y-4">
                                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -840,14 +747,6 @@
                                     <div>
                                         <label class="text-xs font-bold text-slate-700 block mb-1">Radius Toleransi GPS (meter)</label>
                                         <input type="number" id="cfg-gps-radius" min="25" max="5000" value="200" class="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-sm font-bold">
-                                    </div>
-                                    <div>
-                                        <label class="text-xs font-bold text-slate-700 block mb-1">Kuota Cuti Tahunan (hari)</label>
-                                        <input type="number" id="cfg-cuti-quota" min="0" max="60" value="12" class="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-sm font-bold">
-                                    </div>
-                                    <div>
-                                        <label class="text-xs font-bold text-slate-700 block mb-1">Maks. Hari per Pengajuan</label>
-                                        <input type="number" id="cfg-cuti-max-days" min="1" max="60" value="7" class="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-sm font-bold">
                                     </div>
                                     <div>
                                         <label class="text-xs font-bold text-slate-700 block mb-1">Shift Pagi Mulai</label>
@@ -895,13 +794,6 @@
                                         <input type="text" id="cfg-wa-koordinator" placeholder="6281353297288" class="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-sm font-bold">
                                     </div>
                                 </div>
-                                <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer max-w-md">
-                                    <input type="checkbox" id="cfg-cuti-approval" checked class="w-4 h-4 accent-blue-600">
-                                    <div>
-                                        <p class="text-xs font-extrabold text-slate-900">Pengajuan Cuti/Izin Wajib Persetujuan</p>
-                                        <p class="text-[11px] text-slate-500">Jika dimatikan, pengajuan langsung dianggap disetujui.</p>
-                                    </div>
-                                </label>
                             </div>
                         </div>
 
@@ -983,12 +875,12 @@
                             <div>
                                 <div class="p-4 border-b border-slate-100"><h4 class="font-extrabold text-slate-900">Backup &amp; Reset Mode Production</h4></div>
                                 <div class="p-4 space-y-3">
-                                    <p class="text-sm text-slate-600">Download arsip lengkap database SQLite (User, Role, Patroli, Cuti/Izin, Audit Log, Pengaturan).</p>
+                                    <p class="text-sm text-slate-600">Download arsip lengkap database SQLite (User, Role, Patroli, Audit Log, Pengaturan).</p>
                                     <button onclick="backupDatabase()" class="w-full px-4 py-3 bg-blue-700 hover:bg-blue-800 text-white rounded-xl text-sm font-bold transition-colors">
                                         Backup Database Sekarang
                                     </button>
                                     <div class="pt-3 border-t border-slate-100">
-                                        <p class="text-xs text-red-700 font-semibold mb-2">Reset Mode Production menghapus seluruh akun non-Super Admin, role tambahan, laporan, &amp; cuti sehingga sistem dimulai ulang dari 1 akun Super Admin.</p>
+                                        <p class="text-xs text-red-700 font-semibold mb-2">Reset Mode Production menghapus seluruh akun non-Super Admin, role tambahan, dan laporan sehingga sistem dimulai ulang dari 1 akun Super Admin.</p>
                                         <button onclick="resetProductionMode()" class="w-full px-4 py-2.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-xl text-xs font-extrabold transition-colors">
                                             Reset Awal Mode Production (1 Super Admin)
                                         </button>
@@ -1313,8 +1205,8 @@
                     <div>
                         <label class="text-xs font-bold text-slate-700 mb-1 block">Arahkan Halaman Login Ke <span class="text-red-500">*</span></label>
                         <select id="role-dashboard-type" required class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm font-semibold focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none">
-                            <option value="security_dashboard">Dashboard Petugas Lapangan (Patroli, Cuti, Riwayat, KTA)</option>
-                            <option value="admin_panel">Panel Kontrol &amp; Monitoring (Laporan, Rekap, Persetujuan Cuti)</option>
+                            <option value="security_dashboard">Dashboard Petugas Lapangan (Patroli, Riwayat, KTA)</option>
+                            <option value="admin_panel">Panel Kontrol &amp; Monitoring (Laporan, Rekap)</option>
                         </select>
                     </div>
 
@@ -1331,10 +1223,6 @@
                         <label class="flex items-center gap-2.5 text-xs font-semibold text-slate-800 cursor-pointer">
                             <input type="checkbox" id="role-perm-verify_reports" class="w-4 h-4 accent-blue-600">
                             <span>Verifikasi &amp; Tindak Lanjut Temuan Lapangan</span>
-                        </label>
-                        <label class="flex items-center gap-2.5 text-xs font-semibold text-slate-800 cursor-pointer">
-                            <input type="checkbox" id="role-perm-approve_cuti" class="w-4 h-4 accent-blue-600">
-                            <span>Setujui / Tolak Pengajuan Cuti &amp; Izin Petugas</span>
                         </label>
                         <label class="flex items-center gap-2.5 text-xs font-semibold text-slate-800 cursor-pointer">
                             <input type="checkbox" id="role-perm-export_reports" checked class="w-4 h-4 accent-blue-600">
@@ -1370,26 +1258,6 @@
             </div>
         </div>
     </div>
-
-    <!-- Cuti Detail & Approval Modal -->
-    <div id="modal-cuti-detail" class="fixed inset-0 z-50 hidden">
-        <div class="modal-backdrop absolute inset-0" onclick="closeCutiDetailModal()"></div>
-        <div class="relative z-10 flex items-center justify-center min-h-screen p-3 sm:p-4">
-            <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl fade-in max-h-[92vh] overflow-y-auto">
-                <div class="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white rounded-t-2xl z-10 no-print">
-                    <h3 class="text-base sm:text-lg font-extrabold text-slate-900">Detail Formulir Cuti / Izin &amp; Persetujuan</h3>
-                    <div class="flex gap-2">
-                        <button onclick="window.print()" class="px-3 py-1.5 bg-slate-900 text-white rounded-xl text-xs font-bold">Cetak Surat</button>
-                        <button onclick="closeCutiDetailModal()" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 font-bold">✕</button>
-                    </div>
-                </div>
-                <div class="p-4 sm:p-6 space-y-4" id="cuti-detail-content">
-                    <p class="text-center text-slate-400 py-6">Memuat...</p>
-                </div>
-            </div>
-        </div>
-    </div>
-
     <!-- Admin Photo Lightbox -->
     <div id="admin-lightbox" class="fixed inset-0 z-[70] hidden bg-black/95 flex flex-col">
         <div class="flex justify-between items-center p-4 text-white">

@@ -120,7 +120,7 @@ async function kirimLaporan() {
     const previewWrap = document.getElementById('suksesFotoPreview');
     if (previewWrap) {
       previewWrap.innerHTML = (window.lastSavedUrls || []).map((src, i) => `
-        <img src="${API.resolveMediaUrl(src)}" onclick="bukaLightboxFoto(${i}, 'saved')" class="w-12 aspect-[9/16] object-cover bg-slate-900 rounded-xl border border-slate-200 shadow-sm cursor-pointer shrink-0">
+        <img src="${API.resolveMediaUrl(src)}" onclick="bukaLightboxFoto(${i}, 'saved')" class="w-12 h-auto object-contain bg-slate-900 rounded-xl border border-slate-200 shadow-sm cursor-pointer shrink-0">
       `).join('');
     }
 
@@ -374,7 +374,7 @@ function cardLaporan(x) {
   const fotoThumb = fotos.slice(0, 4).map(f => {
     const raw = typeof f === 'string' ? f : f.file_path;
     const url = API.resolveMediaUrl ? API.resolveMediaUrl(raw) : raw;
-    return `<img src="${url}" loading="lazy" class="w-14 aspect-[9/16] object-cover bg-slate-900 rounded-xl border border-slate-200 shrink-0">`;
+    return `<img src="${url}" loading="lazy" class="w-14 h-auto object-contain bg-slate-900 rounded-xl border border-slate-200 shrink-0">`;
   }).join('');
 
   return `
@@ -437,7 +437,7 @@ async function lihatDetail(id) {
     const fotosHtml = (x.fotos || []).map((f, idx) => {
       const raw = typeof f === 'string' ? f : f.file_path;
       const url = API.resolveMediaUrl ? API.resolveMediaUrl(raw) : raw;
-      return `<img onclick="bukaLightboxFoto(${idx}, 'detail')" src="${url}" loading="lazy" class="w-full aspect-[9/16] object-cover bg-slate-900 rounded-xl border border-slate-200 cursor-pointer hover:opacity-90 shadow-sm">`;
+      return `<img onclick="bukaLightboxFoto(${idx}, 'detail')" src="${url}" loading="lazy" class="w-full h-auto object-contain bg-slate-900 rounded-xl border border-slate-200 cursor-pointer hover:opacity-90 shadow-sm">`;
     }).join('');
 
     const tlHtml = x.tindak_lanjut_catatan
@@ -579,7 +579,7 @@ async function renderRiwayat() {
             </td>
             <td class="px-4 py-3 text-xs align-top whitespace-nowrap">
               <div class="flex items-center gap-2">
-                ${firstUrl ? `<img src="${firstUrl}" class="w-9 aspect-[9/16] rounded-lg object-cover bg-slate-900 border border-slate-200">` : ''}
+                ${firstUrl ? `<img src="${firstUrl}" class="w-9 h-auto rounded-lg object-contain bg-slate-900 border border-slate-200">` : ''}
                 <span class="text-[11px] font-bold text-slate-700">${fotos.length} foto</span>
               </div>
             </td>

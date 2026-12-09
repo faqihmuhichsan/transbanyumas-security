@@ -68,9 +68,6 @@ router.get('/public-policy', (_req, res) => {
       foto_mandatory: cfg.foto_mandatory !== false,
       max_photos_per_report: cfg.max_photos_per_report || 6,
       gps_radius_meters: cfg.gps_radius_meters || 200,
-      cuti_quota_yearly: cfg.cuti_quota_yearly || 12,
-      cuti_max_days: cfg.cuti_max_days || 7,
-      cuti_approval_required: cfg.cuti_approval_required !== false,
       min_password_length: cfg.min_password_length || 6,
       default_shift: cfg.default_shift || 'Pagi',
       shift_pagi_mulai: cfg.shift_pagi_mulai || '07:00',
@@ -182,7 +179,6 @@ router.post('/roles', requireRole('super_admin'), (req, res) => {
     ...(b.permissions || {}),
     view_all_reports: b.permissions?.view_all_reports ?? b.view_all_reports,
     verify_reports: b.permissions?.verify_reports ?? b.verify_reports,
-    approve_cuti: b.permissions?.approve_cuti ?? b.approve_cuti,
     export_reports: b.permissions?.export_reports ?? b.export_reports,
     delete_reports: b.permissions?.delete_reports ?? b.delete_reports,
     submit_patrol: b.permissions?.submit_patrol ?? b.submit_patrol,
@@ -282,7 +278,6 @@ router.put('/roles/:key', requireRole('super_admin'), (req, res) => {
   };
   if (b.view_all_reports !== undefined) merged.view_all_reports = b.view_all_reports;
   if (b.verify_reports !== undefined) merged.verify_reports = b.verify_reports;
-  if (b.approve_cuti !== undefined) merged.approve_cuti = b.approve_cuti;
   if (b.export_reports !== undefined) merged.export_reports = b.export_reports;
   if (b.delete_reports !== undefined) merged.delete_reports = b.delete_reports;
   if (b.submit_patrol !== undefined) merged.submit_patrol = b.submit_patrol;
@@ -418,8 +413,6 @@ router.put('/production', requireRole('super_admin'), (req, res) => {
     foto_mandatory: typeof b.foto_mandatory === 'boolean' ? b.foto_mandatory : current.foto_mandatory,
     max_photos_per_report: Number(b.max_photos_per_report) || current.max_photos_per_report || 6,
     gps_radius_meters: Number(b.gps_radius_meters) || current.gps_radius_meters || 200,
-    cuti_quota_yearly: Number(b.cuti_quota_yearly) || current.cuti_quota_yearly || 12,
-    cuti_max_days: Number(b.cuti_max_days) || current.cuti_max_days || 7,
     shift_pagi_mulai: b.shift_pagi_mulai || current.shift_pagi_mulai || '07:00',
     shift_pagi_selesai: b.shift_pagi_selesai || current.shift_pagi_selesai || '19:00',
     shift_malam_mulai: b.shift_malam_mulai || current.shift_malam_mulai || '19:00',
@@ -431,7 +424,6 @@ router.put('/production', requireRole('super_admin'), (req, res) => {
     min_password_length: Number(b.min_password_length) || current.min_password_length || 6,
     reset_password_default: requestedResetPassword || current.reset_password_default || db.DEFAULT_PRODUCTION_CONFIG.reset_password_default || 'Banyumas#2026',
     default_shift: b.default_shift || current.default_shift || 'Pagi',
-    cuti_approval_required: typeof b.cuti_approval_required === 'boolean' ? b.cuti_approval_required : current.cuti_approval_required !== false,
     privacy_policy_title: b.privacy_policy_title !== undefined ? String(b.privacy_policy_title).trim() : current.privacy_policy_title,
     privacy_policy_updated: new Date().toISOString().slice(0, 10),
     privacy_policy_text: b.privacy_policy_text !== undefined ? String(b.privacy_policy_text).trim() : current.privacy_policy_text,
@@ -467,7 +459,6 @@ router.post('/reset-production', requireRole('super_admin'), (req, res) => {
   db.transaction(() => {
     db.prepare('DELETE FROM foto_laporan').run();
     db.prepare('DELETE FROM laporan').run();
-    db.prepare('DELETE FROM pengajuan_cuti').run();
     db.prepare('DELETE FROM audit_log').run();
     db.prepare("DELETE FROM users WHERE id != ? AND role != 'super_admin'").run(req.user.id);
     saveRolePermissionsMap({ super_admin: { ...SUPER_ADMIN_ROLE } });
@@ -498,7 +489,6 @@ router.get('/system', requireRole('super_admin'), (_req, res) => {
   const totalUsers = db.prepare('SELECT COUNT(*) as c FROM users').get().c;
   const totalRoles = Object.keys(getRolePermissionsMap()).length;
   const totalLaporan = db.prepare('SELECT COUNT(*) as c FROM laporan').get().c;
-  const totalCuti = db.prepare('SELECT COUNT(*) as c FROM pengajuan_cuti').get().c;
   const totalAudit = db.prepare('SELECT COUNT(*) as c FROM audit_log').get().c;
 
   res.json({
@@ -511,7 +501,6 @@ router.get('/system', requireRole('super_admin'), (_req, res) => {
       totalUsers,
       totalRoles,
       totalLaporan,
-      totalCuti,
       totalAudit,
       uptimeSeconds: Math.round(process.uptime()),
     },

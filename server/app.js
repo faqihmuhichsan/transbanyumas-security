@@ -16,7 +16,6 @@ const errorHandler = require('./middleware/errorHandler');
 const authRoutes = require('./routes/auth');
 const userRoutes = require('./routes/users');
 const laporanRoutes = require('./routes/laporan');
-const cutiRoutes = require('./routes/cuti');
 const uploadRoutes = require('./routes/upload');
 const auditRoutes = require('./routes/audit');
 const settingsRoutes = require('./routes/settings');
@@ -131,7 +130,6 @@ app.get('/api/health', (_req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/laporan', laporanRoutes);
-app.use('/api/cuti', cutiRoutes);
 app.use('/api/upload', uploadRoutes);
 app.use('/api/audit-log', auditRoutes);
 app.use('/api/settings', settingsRoutes);

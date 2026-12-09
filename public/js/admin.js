@@ -19,8 +19,6 @@ const AdminState = {
     filteredUsers: [],
     reports: [],
     filteredReports: [],
-    cutis: [],
-    filteredCutis: [],
     roles: [],
     rolePresets: {},
     auditLogs: [],
@@ -68,15 +66,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
         const monthInput = document.getElementById('stats-month');
         if (monthInput) monthInput.value = ym;
-        const cutiMonthInput = document.getElementById('cuti-month-filter');
-        if (cutiMonthInput) cutiMonthInput.value = ym;
 
         await Promise.allSettled([loadRolePermissions(), loadKoridorList()]);
         syncRoleDropdowns();
         applyRoleUI();
 
         // Stay on the page from the URL hash so a refresh does not jump back to the dashboard.
-        const routablePages = ['dashboard', 'users', 'roles', 'reports', 'cuti-admin', 'stats', 'settings', 'profile'];
+        const routablePages = ['dashboard', 'users', 'roles', 'reports', 'stats', 'settings', 'profile'];
         const hashPage = window.location.hash.replace(/^#/, '');
         const initialPage = routablePages.includes(hashPage) ? hashPage : 'dashboard';
         navigateTo(initialPage);
@@ -359,7 +355,6 @@ function navigateTo(page) {
         users: AdminState.isSuperAdmin ? 'Kelola User & Role' : 'Data Petugas Security',
         roles: 'Matriks Hak Akses Role',
         reports: 'Semua Laporan & Bukti Patroli',
-        'cuti-admin': 'Pengajuan Cuti, Izin & Tukar Shift',
         stats: 'Statistik & Rekapitulasi Bulanan',
         settings: 'Pengaturan Sistem & Kebijakan Privasi',
         profile: 'Profil Akun & Ubah Kata Sandi',
@@ -380,8 +375,7 @@ function loadPageData(page) {
             loadRolePermissions().then(loadRolePermissionsUI);
             break;
         case 'reports': loadReports(); break;
-        case 'cuti-admin': loadCutis(); break;
-        case 'stats': loadStats(); break;
+            case 'stats': loadStats(); break;
         case 'settings': loadSettings(); break;
         case 'profile': loadAdminProfile(); break;
     }
@@ -638,7 +632,6 @@ const ROLE_PERMISSION_CHECKBOXES = [
     'submit_patrol',
     'view_all_reports',
     'verify_reports',
-    'approve_cuti',
     'export_reports',
     'delete_reports',
 ];
@@ -926,7 +919,7 @@ function renderPhotosThumbCell(r) {
     const rId = r.id || r._id;
     const thumbs = photos.slice(0, 2).map((src, i) => `
         <img src="${src}" onclick="event.stopPropagation(); openAdminLightboxByReport('${rId}', ${i})"
-             class="w-10 aspect-[9/16] object-cover bg-slate-900 rounded-lg border border-slate-200 cursor-pointer hover:scale-105 transition shadow-sm"
+             class="w-10 h-auto object-contain bg-slate-900 rounded-lg border border-slate-200 cursor-pointer hover:scale-105 transition shadow-sm"
              title="Klik perbesar foto ${i + 1}">
     `).join('');
     const extra = photos.length > 2 ? `<span class="text-[11px] font-bold bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded">+${photos.length - 2}</span>` : '';
@@ -2096,7 +2089,7 @@ function renderReportDetail(r) {
         ? `<div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 mt-2">
             ${photos.map((src, idx) => `
                 <div class="relative group cursor-pointer" onclick="openAdminLightboxByReport('${rid}', ${idx})">
-                    <img src="${src}" alt="Bukti ${idx + 1}" class="w-full aspect-[9/16] object-cover bg-slate-900 rounded-xl border border-slate-200 shadow-sm group-hover:opacity-90 transition">
+                    <img src="${src}" alt="Bukti ${idx + 1}" class="w-full h-auto object-contain bg-slate-900 rounded-xl border border-slate-200 shadow-sm group-hover:opacity-90 transition">
                     <span class="absolute bottom-1.5 right-1.5 bg-black/70 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">Foto ${idx + 1}</span>
                 </div>
             `).join('')}
@@ -2330,213 +2323,6 @@ async function shareAdminReportWA(id) {
 function ridSafe(id) { return String(id || Date.now()).replace(/[^a-zA-Z0-9]/g, ''); }
 
 // ============================================================
-// CUTI / IZIN / TUKAR SHIFT MANAGEMENT (ADMIN & SUPER ADMIN)
-// ============================================================
-async function loadCutis() {
-    const tbody = document.getElementById('cuti-admin-table-body');
-    if (!tbody) return;
-    tbody.innerHTML = '<tr><td colspan="8" class="px-4 py-8 text-center text-slate-400">Memuat pengajuan cuti/izin...</td></tr>';
-
-    try {
-        const bulan = document.getElementById('cuti-month-filter')?.value || '';
-        const res = await apiCall('GET', '/api/cuti', bulan ? { bulan, limit: 200 } : { limit: 200 });
-        AdminState.cutis = Array.isArray(res?.data) ? res.data : [];
-
-        const setCnt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
-        setCnt('cuti-stat-total', AdminState.cutis.length);
-        setCnt('cuti-stat-pending', AdminState.cutis.filter(c => c.status === 'menunggu').length);
-        setCnt('cuti-stat-approved', AdminState.cutis.filter(c => c.status === 'disetujui').length);
-        setCnt('cuti-stat-rejected', AdminState.cutis.filter(c => c.status === 'ditolak').length);
-
-        filterCutis();
-    } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="8" class="px-4 py-8 text-center text-red-500">${escapeHtml(err.message || 'Gagal memuat pengajuan cuti')}</td></tr>`;
-    }
-}
-
-function filterCutis() {
-    const q = (document.getElementById('cuti-search')?.value || '').toLowerCase();
-    const jenis = document.getElementById('cuti-jenis-filter')?.value || '';
-    const status = document.getElementById('cuti-status-filter')?.value || '';
-
-    AdminState.filteredCutis = AdminState.cutis.filter(c => {
-        const matchQ = !q ||
-            (c.pemohon_nama || '').toLowerCase().includes(q) ||
-            (c.pemohon_no_id || '').toLowerCase().includes(q) ||
-            (c.alasan || '').toLowerCase().includes(q);
-        const matchJenis = !jenis || c.jenis_permohonan === jenis;
-        const matchStatus = !status || c.status === status;
-        return matchQ && matchJenis && matchStatus;
-    });
-
-    renderCutiTable();
-}
-
-function renderCutiTable() {
-    const tbody = document.getElementById('cuti-admin-table-body');
-    if (!tbody) return;
-
-    if (!AdminState.filteredCutis.length) {
-        tbody.innerHTML = '<tr><td colspan="8" class="px-4 py-8 text-center text-slate-400">Belum ada pengajuan cuti / izin sesuai filter</td></tr>';
-        return;
-    }
-
-    tbody.innerHTML = AdminState.filteredCutis.map((c, i) => {
-        const stBadge = c.status === 'disetujui'
-            ? '<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">Disetujui</span>'
-            : c.status === 'ditolak'
-                ? '<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-red-100 text-red-800">Ditolak</span>'
-                : '<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800">⏳ Menunggu</span>';
-
-        const period = c.tgl_selesai && c.tgl_selesai !== c.tgl_mulai ? `${c.tgl_mulai} s/d ${c.tgl_selesai}` : c.tgl_mulai;
-        return `
-            <tr class="border-t border-slate-100 hover:bg-slate-50 cursor-pointer" onclick="openCutiDetail(${c.id})">
-                <td class="px-3 py-3 text-xs text-slate-500">${i + 1}</td>
-                <td class="px-3 py-3 text-xs font-medium text-slate-600 whitespace-nowrap">${escapeHtml(c.tgl_pengajuan || '-')}</td>
-                <td class="px-3 py-3">
-                    <p class="text-sm font-bold text-slate-900">${escapeHtml(c.pemohon_nama || '-')}</p>
-                    <p class="text-[11px] text-slate-500">ID: ${escapeHtml(c.pemohon_no_id || '-')} • ${escapeHtml(c.pemohon_divisi || 'SECURITY')}</p>
-                </td>
-                <td class="px-3 py-3"><span class="bg-blue-50 text-blue-800 border border-blue-200 px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap">${escapeHtml(c.jenis_permohonan)}</span></td>
-                <td class="px-3 py-3 text-xs">
-                    <p class="font-bold text-slate-800 whitespace-nowrap">${escapeHtml(period)} (${c.jumlah_hari || 1} hr)</p>
-                    <p class="text-blue-700 font-bold whitespace-nowrap">Masuk: ${escapeHtml(c.tgl_masuk || '-')}</p>
-                </td>
-                <td class="px-3 py-3 text-xs text-slate-700">${c.pengganti_nama ? `${escapeHtml(c.pengganti_nama)}<br><span class="text-[11px] text-slate-400">ID: ${escapeHtml(c.pengganti_no_id || '-')}</span>` : '-'}</td>
-                <td class="px-3 py-3">${stBadge}</td>
-                <td class="px-3 py-3 text-center no-print" onclick="event.stopPropagation()">
-                    <div class="flex items-center justify-center gap-1">
-                        <button onclick="openCutiDetail(${c.id})" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold" title="Lihat Surat Resmi & Verifikasi">Surat</button>
-                        ${c.status === 'menunggu' ? `
-                            <button onclick="updateCutiStatus(${c.id}, 'disetujui')" class="p-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold" title="Setujui">ACC</button>
-                            <button onclick="updateCutiStatus(${c.id}, 'ditolak')" class="p-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold" title="Tolak">Tolak</button>
-                        ` : ''}
-                    </div>
-                </td>
-            </tr>
-        `;
-    }).join('');
-}
-
-function formatTglIndoFormal(iso) {
-    if (!iso) return '-';
-    try { return new Date(iso).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }); }
-    catch { return iso; }
-}
-
-function openCutiDetail(id) {
-    const c = AdminState.cutis.find(x => Number(x.id) === Number(id));
-    if (!c) return;
-
-    const modal = document.getElementById('modal-cuti-detail');
-    const body = document.getElementById('cuti-detail-content');
-    if (!modal || !body) return;
-
-    const check = (j) => c.jenis_permohonan === j ? '☑' : '☐';
-    const periodStr = c.tgl_selesai && c.tgl_selesai !== c.tgl_mulai
-        ? `${formatTglIndoFormal(c.tgl_mulai)} s/d ${formatTglIndoFormal(c.tgl_selesai)}`
-        : formatTglIndoFormal(c.tgl_mulai);
-
-    body.innerHTML = `
-        <div class="bg-white text-slate-900 p-5 sm:p-7 border-2 border-slate-800 rounded-xl font-serif text-sm leading-relaxed">
-            <div class="flex items-center gap-4 border-b-4 border-double border-slate-900 pb-3 mb-4">
-                <img src="assets/img/logo-transbanyumas.png" class="w-14 h-14 object-contain shrink-0">
-                <div class="flex-1 text-center">
-                    <h2 class="text-base font-extrabold uppercase">PT. BANYUMAS RAYA TRANSPORTASI</h2>
-                    <p class="text-xs font-bold italic">"Trans Banyumas"</p>
-                    <p class="text-[10px] font-sans">POOL TERPADU : JALAN SULTAN AGUNG NO. 11 KEL. KARANGKLESEM, PURWOKERTO</p>
-                    <p class="text-[10px] font-sans">Telp. : 081353297288 • Email : hrbanyumasraya@gmail.com</p>
-                </div>
-            </div>
-            <div class="text-center mb-4">
-                <h3 class="font-extrabold text-sm uppercase underline">FORMULIR PERMOHONAN IZIN</h3>
-                <p class="font-bold text-xs uppercase">TUKAR LIBUR / TUKAR SHIFT / CUTI / UMUMNYA</p>
-            </div>
-            <table class="w-full text-xs sm:text-sm mb-3">
-                <tr><td class="w-36 py-0.5 font-semibold">Nama</td><td class="w-4">:</td><td class="border-b border-dotted border-slate-500 font-bold">${escapeHtml(c.pemohon_nama)}</td></tr>
-                <tr><td class="py-0.5 font-semibold">No. ID</td><td>:</td><td class="border-b border-dotted border-slate-500 font-bold">${escapeHtml(c.pemohon_no_id)}</td></tr>
-                <tr><td class="py-0.5 font-semibold">Divisi</td><td>:</td><td class="border-b border-dotted border-slate-500 font-bold">${escapeHtml(c.pemohon_divisi || 'SECURITY')}</td></tr>
-            </table>
-            <p class="mb-2 text-xs font-semibold">Dengan ini mengajukan permohonan izin:</p>
-            <div class="grid grid-cols-3 gap-2 text-xs font-bold mb-3 px-2 py-2 bg-slate-50 border border-slate-300 rounded">
-                <span>${check('Izin')} Izin</span>
-                <span>${check('Long Shift')} Long Shift</span>
-                <span>${check('Cuti')} Cuti</span>
-                <span>${check('Tukar Shift')} Tukar Shift</span>
-                <span>${check('Tukar Libur')} Tukar Libur</span>
-                <span>${check('Umumnya')} Umumnya</span>
-            </div>
-            <table class="w-full text-xs sm:text-sm mb-4">
-                <tr><td class="w-40 py-1 font-semibold">Tgl Pengajuan</td><td class="w-4">:</td><td class="border-b border-dotted border-slate-500">${formatTglIndoFormal(c.tgl_pengajuan)}</td></tr>
-                <tr><td class="py-1 font-semibold">Hari / Tgl Cuti/Izin</td><td>:</td><td class="border-b border-dotted border-slate-500 font-bold">${periodStr} (${c.jumlah_hari || 1} Hari)</td></tr>
-                <tr><td class="py-1 font-semibold">Tgl Masuk Kembali</td><td>:</td><td class="border-b border-dotted border-slate-500 font-bold text-blue-900">${formatTglIndoFormal(c.tgl_masuk)}</td></tr>
-                <tr><td class="py-1 font-semibold align-top">Alasan</td><td class="align-top">:</td><td class="border-b border-dotted border-slate-500">${escapeHtml(c.alasan)}</td></tr>
-            </table>
-            <p class="font-bold text-xs mb-1">Pengganti,</p>
-            <table class="w-full text-xs sm:text-sm mb-4">
-                <tr><td class="w-40 py-0.5 font-semibold">Nama</td><td class="w-4">:</td><td class="border-b border-dotted border-slate-500">${escapeHtml(c.pengganti_nama || '-')}</td></tr>
-                <tr><td class="py-0.5 font-semibold">No. ID</td><td>:</td><td class="border-b border-dotted border-slate-500">${escapeHtml(c.pengganti_no_id || '-')}</td></tr>
-                <tr><td class="py-0.5 font-semibold">Divisi</td><td>:</td><td class="border-b border-dotted border-slate-500">${c.pengganti_nama ? escapeHtml(c.pengganti_divisi || 'SECURITY') : '-'}</td></tr>
-            </table>
-            <p class="text-xs italic bg-slate-50 p-2.5 border border-slate-300 rounded mb-4">
-                "Surat ini dibuat dan diajukan sesuai dengan alasan yang saya ajukan apabila saya terbukti bersalah atas pengajuan izin ini, saya siap bertanggung jawab dengan menerima sanksi dari perusahaan."
-            </p>
-            <p class="text-right text-xs mb-4 font-semibold">${escapeHtml(c.kota_surat || 'Purwokerto')}, ${formatTglIndoFormal(c.tgl_pengajuan)}</p>
-            <div class="grid grid-cols-4 gap-2 text-center text-[11px] pt-2">
-                <div><p class="font-bold">Pemohon</p><div class="h-10 flex items-center justify-center text-[10px] font-sans text-emerald-700 font-bold">[Digital]</div><p class="font-bold underline">(${escapeHtml(c.pemohon_nama)})</p></div>
-                <div><p class="font-bold">Pengganti</p><div class="h-10"></div><p class="font-bold underline">(${escapeHtml(c.pengganti_nama || '............')})</p></div>
-                <div><p class="font-bold">Mengetahui</p><div class="h-10 flex items-center justify-center text-[10px] font-sans font-bold ${c.status === 'disetujui' ? 'text-emerald-700' : 'text-slate-400'}">${c.status.toUpperCase()}</div><p class="font-bold">(Kepala Operasional)</p></div>
-                <div><p class="font-bold">Menyetujui</p><div class="h-10 flex items-center justify-center text-[10px] font-sans font-bold">${escapeHtml((c.disetujui_oleh || '').split(' (')[0])}</div><p class="font-bold">(HRD)</p></div>
-            </div>
-        </div>
-
-        <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3 no-print font-sans">
-            <p class="text-xs font-extrabold text-slate-800 uppercase">Keputusan Kepala Operasional / HRD</p>
-            <input type="text" id="cuti-approver-note" value="${escapeHtml(c.catatan_approver || '')}" placeholder="Catatan persetujuan / alasan penolakan (opsional)..." class="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-sm bg-white">
-            <div class="flex flex-wrap gap-2">
-                <button onclick="updateCutiStatus(${c.id}, 'disetujui')" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 px-4 rounded-xl text-xs font-extrabold">Setujui Pengajuan</button>
-                <button onclick="updateCutiStatus(${c.id}, 'ditolak')" class="flex-1 bg-red-600 hover:bg-red-700 text-white py-2.5 px-4 rounded-xl text-xs font-extrabold">Tolak Pengajuan</button>
-            </div>
-        </div>
-    `;
-
-    modal.classList.remove('hidden');
-}
-
-function closeCutiDetailModal() {
-    document.getElementById('modal-cuti-detail')?.classList.add('hidden');
-}
-
-async function updateCutiStatus(id, status) {
-    const note = document.getElementById('cuti-approver-note')?.value.trim() || '';
-    try {
-        await apiCall('PUT', `/api/cuti/${id}/status`, { status, catatan_approver: note });
-        showToast(`Pengajuan cuti/izin berhasil di-${status}!`, 'success');
-        closeCutiDetailModal();
-        await loadCutis();
-    } catch (err) {
-        showToast(err.message || 'Gagal memperbarui status pengajuan', 'error');
-    }
-}
-
-function exportCutiCSV() {
-    const data = AdminState.filteredCutis.length ? AdminState.filteredCutis : AdminState.cutis;
-    if (!data.length) {
-        showToast('Tidak ada data cuti untuk di-export.', 'warning');
-        return;
-    }
-    const headers = ['No', 'Tgl Pengajuan', 'Nama Pemohon', 'No ID', 'Divisi', 'Jenis', 'Tgl Mulai', 'Tgl Selesai', 'Tgl Masuk Kembali', 'Hari', 'Alasan', 'Pengganti', 'Status', 'Approver'];
-    const rows = data.map((c, i) => [
-        i + 1, c.tgl_pengajuan, c.pemohon_nama, c.pemohon_no_id, c.pemohon_divisi,
-        c.jenis_permohonan, c.tgl_mulai, c.tgl_selesai, c.tgl_masuk, c.jumlah_hari || 1,
-        (c.alasan || '').replace(/"/g, '""'),
-        c.pengganti_nama || '-', c.status, c.disetujui_oleh || '-',
-    ]);
-    downloadCSV(headers, rows, `rekap-cuti-transbanyumas-${formatDateFile(new Date())}.csv`);
-    showToast('Rekap Cuti & Izin berhasil di-export CSV!', 'success');
-}
-
-// ============================================================
 // STATISTICS & PROFESSIONAL UNIFIED REKAP
 // ============================================================
 async function loadStats() {
@@ -2546,34 +2332,26 @@ async function loadStats() {
     const [tahun, blnNum] = bulan.split('-');
 
     try {
-        const [statsRes, reportsRes, cutiRekapRes, usersRes] = await Promise.all([
+        const [statsRes, reportsRes, usersRes] = await Promise.all([
             apiCall('GET', '/api/laporan/stats/monthly', { bulan: blnNum, tahun }),
             apiCall('GET', '/api/laporan', { limit: 200 }),
-            apiCall('GET', '/api/cuti/rekap/bulanan', { bulan }),
             apiCall('GET', '/api/users', { limit: 200 }),
         ]);
 
         const stats = statsRes?.data || {};
-        const cutiRekap = cutiRekapRes?.data || {};
         if (usersRes?.data) AdminState.users = usersRes.data;
 
         document.getElementById('stats-total').textContent = stats.total ?? 0;
         document.getElementById('stats-aman').textContent = stats.aman ?? 0;
         document.getElementById('stats-temuan').textContent = stats.temuan ?? 0;
 
-        const elCutiAcc = document.getElementById('stats-cuti-acc');
-        const elCutiHari = document.getElementById('stats-cuti-hari');
-        if (elCutiAcc) elCutiAcc.textContent = cutiRekap.disetujui ?? 0;
-        if (elCutiHari) elCutiHari.textContent = `${cutiRekap.totalHariDisetujui ?? 0} hari total (${cutiRekap.menunggu ?? 0} menunggu)`;
-
-        const unifiedRows = renderStatsUnifiedTable(stats.perPetugas || stats.byUser || [], cutiRekap.byPemohon || []);
+        const unifiedRows = renderStatsUnifiedTable(stats.perPetugas || stats.byUser || []);
         renderCorridorBreakdown(stats.perKoridor || stats.byKoridor || []);
         renderOfficerBreakdown(stats.perPetugas || stats.byUser || []);
 
         AdminState.statsPrint = {
             bulan,
             stats,
-            cutiRekap,
             rows: unifiedRows || [],
             corridors: stats.perKoridor || stats.byKoridor || [],
         };
@@ -2588,7 +2366,7 @@ async function loadStats() {
     }
 }
 
-function renderStatsUnifiedTable(patrolOfficers, cutiOfficers) {
+function renderStatsUnifiedTable(patrolOfficers) {
     const tbody = document.getElementById('stats-unified-table-body');
     if (!tbody) return;
 
@@ -2601,31 +2379,21 @@ function renderStatsUnifiedTable(patrolOfficers, cutiOfficers) {
             no_id: u.no_id_karyawan || `2156${String(u.id).padStart(4, '0')}`,
             koridor: u.koridor_default || '-',
             patroli_total: 0, patroli_aman: 0, patroli_temuan: 0,
-            cuti_acc: 0, cuti_hari: 0,
         };
     });
 
     patrolOfficers.forEach(p => {
         const name = p.nama_lengkap || p.nama || p.petugas || '-';
         const key = name.toLowerCase();
-        if (!map[key]) map[key] = { nama: name, no_id: '-', koridor: '-', patroli_total: 0, patroli_aman: 0, patroli_temuan: 0, cuti_acc: 0, cuti_hari: 0 };
+        if (!map[key]) map[key] = { nama: name, no_id: '-', koridor: '-', patroli_total: 0, patroli_aman: 0, patroli_temuan: 0 };
         map[key].patroli_total += (p.total || 0);
         map[key].patroli_aman += (p.aman || 0);
         map[key].patroli_temuan += (p.temuan || 0);
     });
 
-    cutiOfficers.forEach(c => {
-        const name = c.pemohon_nama || '-';
-        const key = name.toLowerCase();
-        if (!map[key]) map[key] = { nama: name, no_id: c.pemohon_no_id || '-', koridor: '-', patroli_total: 0, patroli_aman: 0, patroli_temuan: 0, cuti_acc: 0, cuti_hari: 0 };
-        if (c.pemohon_no_id) map[key].no_id = c.pemohon_no_id;
-        map[key].cuti_acc += (c.disetujui || 0);
-        map[key].cuti_hari += (c.total_hari || 0);
-    });
-
     const rows = Object.values(map);
     if (!rows.length) {
-        tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-8 text-center text-slate-400">Belum ada data petugas pada periode ini</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="5" class="px-4 py-8 text-center text-slate-400">Belum ada data petugas pada periode ini</td></tr>';
         return [];
     }
 
@@ -2641,8 +2409,6 @@ function renderStatsUnifiedTable(patrolOfficers, cutiOfficers) {
             <td class="px-4 py-3 text-xs font-bold text-center">
                 <span class="text-emerald-700">${r.patroli_aman}</span> / <span class="text-red-600">${r.patroli_temuan}</span>
             </td>
-            <td class="px-4 py-3 text-sm font-bold text-center text-blue-700">${r.cuti_acc}x</td>
-            <td class="px-4 py-3 text-sm font-extrabold text-center text-slate-800">${r.cuti_hari} Hari</td>
         </tr>
     `).join('');
 
@@ -2667,8 +2433,8 @@ function renderStatsPhotoGallery(reports) {
         return `
             <div onclick="showReportDetail('${id}')" class="border border-slate-200 rounded-2xl overflow-hidden bg-white hover:shadow-md transition cursor-pointer flex flex-col">
                 ${cover
-                    ? `<div class="relative aspect-[9/16] bg-slate-100">
-                        <img src="${cover}" class="w-full h-full object-cover bg-slate-900">
+                    ? `<div class="relative bg-slate-100">
+                        <img src="${cover}" class="w-full h-auto object-contain bg-slate-900">
                         <span class="absolute top-2 right-2 bg-black/70 text-white text-[11px] font-bold px-2 py-0.5 rounded-full">${photos.length} foto</span>
                         <span class="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[11px] font-bold ${r.status === 'aman' ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white'}">${r.status === 'aman' ? 'Aman' : 'Temuan'}</span>
                        </div>`
@@ -2863,8 +2629,6 @@ async function loadSettings() {
         setVal('cfg-privacy-text', cfg.privacy_policy_text || '');
         setVal('cfg-max-photos', cfg.max_photos_per_report || 6);
         setVal('cfg-gps-radius', cfg.gps_radius_meters || 200);
-        setVal('cfg-cuti-quota', cfg.cuti_quota_yearly || 12);
-        setVal('cfg-cuti-max-days', cfg.cuti_max_days || 7);
         setVal('cfg-shift-pagi-mulai', cfg.shift_pagi_mulai || '07:00');
         setVal('cfg-shift-pagi-selesai', cfg.shift_pagi_selesai || '19:00');
         setVal('cfg-shift-malam-mulai', cfg.shift_malam_mulai || '19:00');
@@ -2875,7 +2639,6 @@ async function loadSettings() {
         setVal('cfg-reset-password', cfg.reset_password_default || 'Banyumas#2026');
         AdminState.resetPasswordDefault = cfg.reset_password_default || AdminState.resetPasswordDefault;
         setVal('cfg-default-shift', cfg.default_shift || 'Pagi');
-        setChk('cfg-cuti-approval', cfg.cuti_approval_required !== false);
 
         const updEl = document.getElementById('cfg-privacy-updated');
         if (updEl) updEl.textContent = `Diperbarui: ${cfg.privacy_policy_updated || '-'}`;
@@ -3023,8 +2786,6 @@ async function saveProductionSettings(event) {
         privacy_policy_text: document.getElementById('cfg-privacy-text')?.value.trim() || '',
         max_photos_per_report: Number(document.getElementById('cfg-max-photos')?.value) || 6,
         gps_radius_meters: Number(document.getElementById('cfg-gps-radius')?.value) || 200,
-        cuti_quota_yearly: Number(document.getElementById('cfg-cuti-quota')?.value) || 12,
-        cuti_max_days: Number(document.getElementById('cfg-cuti-max-days')?.value) || 7,
         shift_pagi_mulai: document.getElementById('cfg-shift-pagi-mulai')?.value || '07:00',
         shift_pagi_selesai: document.getElementById('cfg-shift-pagi-selesai')?.value || '19:00',
         shift_malam_mulai: document.getElementById('cfg-shift-malam-mulai')?.value || '19:00',
@@ -3034,8 +2795,7 @@ async function saveProductionSettings(event) {
         min_password_length: Number(document.getElementById('cfg-min-password')?.value) || 6,
         reset_password_default: resetDefault,
         default_shift: document.getElementById('cfg-default-shift')?.value || 'Pagi',
-        cuti_approval_required: !!document.getElementById('cfg-cuti-approval')?.checked,
-    };
+        };
 
     try {
         await apiCall('PUT', '/api/settings/production', payload);
@@ -3051,7 +2811,7 @@ async function resetProductionMode() {
 
     const first = await showConfirmDialog(
         'Reset Awal Mode Production',
-        'Tindakan ini menghapus seluruh laporan, foto, cuti, role tambahan, dan akun selain Super Admin. Akun Super Admin yang sedang login tetap dipertahankan.',
+        'Tindakan ini menghapus seluruh laporan, foto, role tambahan, dan akun selain Super Admin. Akun Super Admin yang sedang login tetap dipertahankan.',
         'Lanjutkan',
         'bg-red-600 hover:bg-red-700'
     );
@@ -3133,7 +2893,6 @@ async function backupDatabase() {
                 mode: 'production',
                 users: API.DemoStore.read(API.DemoStore.KEYS.USERS),
                 reports: API.DemoStore.read(API.DemoStore.KEYS.REPORTS),
-                cutis: API.DemoStore.read(API.DemoStore.KEYS.CUTI),
                 productionConfig: API.DemoStore.read(API.DemoStore.KEYS.PROD),
                 auditLogs: API.DemoStore.read(API.DemoStore.KEYS.AUDIT),
             };
@@ -3204,15 +2963,14 @@ function exportStatsCSV() {
     const trs = tbody ? Array.from(tbody.querySelectorAll('tr')) : [];
 
     if (trs.length && !trs[0].textContent.includes('Belum ada data')) {
-        const headers = ['No', 'Nama Petugas & No ID', 'Koridor', 'Total Patroli', 'Aman / Temuan', 'Cuti/Izin Disetujui', 'Total Hari Off'];
+        const headers = ['No', 'Nama Petugas & No ID', 'Koridor', 'Total Patroli', 'Aman / Temuan'];
         const rows = trs.map(tr => Array.from(tr.querySelectorAll('td')).map(td => td.innerText.replace(/\s+/g, ' ').trim()));
         downloadCSV(headers, rows, `rekap-bulanan-security-${bulan || 'all'}.csv`);
     } else {
         const total = document.getElementById('stats-total')?.textContent || '0';
         const aman = document.getElementById('stats-aman')?.textContent || '0';
         const temuan = document.getElementById('stats-temuan')?.textContent || '0';
-        const cutiAcc = document.getElementById('stats-cuti-acc')?.textContent || '0';
-        downloadCSV(['Bulan', 'Total Patroli', 'Aman', 'Temuan', 'Cuti/Izin Disetujui'], [[bulan, total, aman, temuan, cutiAcc]], `rekap-bulanan-${bulan || 'all'}.csv`);
+        downloadCSV(['Bulan', 'Total Patroli', 'Aman', 'Temuan'], [[bulan, total, aman, temuan]], `rekap-bulanan-${bulan || 'all'}.csv`);
     }
     showToast('Rekapitulasi bulanan berhasil di-export CSV!', 'success');
 }
@@ -3236,9 +2994,7 @@ function shareStatsWA() {
     const total = document.getElementById('stats-total')?.textContent || '0';
     const aman = document.getElementById('stats-aman')?.textContent || '0';
     const temuan = document.getElementById('stats-temuan')?.textContent || '0';
-    const cutiAcc = document.getElementById('stats-cuti-acc')?.textContent || '0';
-    const cutiHari = document.getElementById('stats-cuti-hari')?.textContent || '0 hari';
-    const message = `📊 *REKAP BULANAN PATROLI & ABSENSI SECURITY*\n🏢 PT. Banyumas Raya Transportasi ("Trans Banyumas")\n📅 Periode: ${bulan}\n\n📋 Total Laporan Patroli: ${total}\n✅ Kondisi Aman: ${aman}\n⚠️ Temuan Lapangan: ${temuan}\n🗓️ Cuti/Izin Disetujui: ${cutiAcc} (${cutiHari})\n\n_Pool Terpadu Jl. Sultan Agung No. 11 Purwokerto_`;
+    const message = `📊 *REKAP BULANAN PATROLI SECURITY*\n🏢 PT. Banyumas Raya Transportasi ("Trans Banyumas")\n📅 Periode: ${bulan}\n\n📋 Total Laporan Patroli: ${total}\n✅ Kondisi Aman: ${aman}\n⚠️ Temuan Lapangan: ${temuan}\n\n_Pool Terpadu Jl. Sultan Agung No. 11 Purwokerto_`;
     window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, '_blank');
 }
 
@@ -3340,7 +3096,7 @@ function renderStatsPrintDoc() {
     const d = AdminState.statsPrint;
     if (!d) { area.innerHTML = ''; return; }
 
-    const { bulan, stats, cutiRekap, rows, corridors } = d;
+    const { bulan, stats, rows, corridors } = d;
     const [tahun, bln] = String(bulan || '').split('-');
     const periode = adminDocPeriode(bulan);
     const dicetak = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -3359,9 +3115,7 @@ function renderStatsPrintDoc() {
             <td class="c">${r.patroli_total || 0}</td>
             <td class="c">${r.patroli_aman || 0}</td>
             <td class="c">${r.patroli_temuan || 0}</td>
-            <td class="c">${r.cuti_acc || 0}x</td>
-            <td class="c">${r.cuti_hari || 0} hari</td>
-        </tr>`).join('') : '<tr><td colspan="9" class="doc-empty">Belum ada data petugas pada periode ini.</td></tr>';
+        </tr>`).join('') : '        <tr><td colspan="7" class="doc-empty">Belum ada data petugas pada periode ini.</td></tr>';
 
     const koridorRows = (corridors || []).length ? corridors.map((c, i) => `
         <tr>
@@ -3376,7 +3130,7 @@ function renderStatsPrintDoc() {
     area.innerHTML = `
         ${adminDocKop()}
         <div class="doc-title">
-            <h1>Laporan Rekapitulasi Bulanan<br>Patroli &amp; Cuti / Izin Security</h1>
+            <h1>Laporan Rekapitulasi Bulanan<br>Patroli Security</h1>
             <p>PERIODE ${escapeHtml(String(periode).toUpperCase())}</p>
         </div>
         <table class="doc-meta">
@@ -3397,7 +3151,6 @@ function renderStatsPrintDoc() {
             <thead>
                 <tr>
                     <th>Total Laporan</th><th>Kondisi Aman</th><th>Temuan</th>
-                    <th>Cuti Disetujui</th><th>Total Hari Off</th><th>Menunggu</th>
                 </tr>
             </thead>
             <tbody>
@@ -3405,23 +3158,20 @@ function renderStatsPrintDoc() {
                     <td class="c"><b>${total}</b></td>
                     <td class="c"><b>${aman}</b> (${pct(aman)})</td>
                     <td class="c"><b>${temuan}</b> (${pct(temuan)})</td>
-                    <td class="c"><b>${cutiRekap.disetujui ?? 0}</b></td>
-                    <td class="c"><b>${cutiRekap.totalHariDisetujui ?? 0}</b> hari</td>
-                    <td class="c"><b>${cutiRekap.menunggu ?? 0}</b></td>
                 </tr>
             </tbody>
         </table>
 
-        <p class="doc-section">II. Rekapitulasi Kinerja Patroli &amp; Cuti/Izin per Petugas</p>
+        <p class="doc-section">II. Rekapitulasi Kinerja Patroli per Petugas</p>
         <table class="doc-table">
             <colgroup>
                 <col style="width:4%"><col style="width:22%"><col style="width:11%"><col style="width:15%">
-                <col style="width:10%"><col style="width:8%"><col style="width:8%"><col style="width:10%"><col style="width:12%">
+                <col style="width:10%"><col style="width:8%"><col style="width:8%">
             </colgroup>
             <thead>
                 <tr>
                     <th>No</th><th>Nama Petugas</th><th>No. ID</th><th>Koridor</th>
-                    <th>Total Patroli</th><th>Aman</th><th>Temuan</th><th>Cuti Acc</th><th>Hari Off</th>
+                    <th>Total Patroli</th><th>Aman</th><th>Temuan</th>
                 </tr>
             </thead>
             <tbody>${petugasRows}</tbody>
@@ -3435,7 +3185,7 @@ function renderStatsPrintDoc() {
             </thead>
             <tbody>${koridorRows}</tbody>
         </table>
-        <p class="doc-note">Rekap dihitung dari laporan patroli dan pengajuan cuti/izin yang tercatat pada sistem untuk periode ${escapeHtml(periode)}.</p>
+        <p class="doc-note">Rekap dihitung dari laporan patroli yang tercatat pada sistem untuk periode ${escapeHtml(periode)}.</p>
 
         ${adminDocSign(namaPembuat)}
         ${adminDocFooter(`Rekapitulasi bulanan Security — ${periode}`)}

@@ -33,7 +33,6 @@ function serializeUserProfile(user) {
     view_all_reports: Boolean(roleCfg.view_all_reports),
     verify_reports: Boolean(roleCfg.verify_reports),
     delete_reports: Boolean(roleCfg.delete_reports),
-    approve_cuti: Boolean(roleCfg.approve_cuti),
     export_reports: Boolean(roleCfg.export_reports),
     view_audit_log: Boolean(roleCfg.view_audit_log),
     manage_settings: Boolean(roleCfg.manage_settings),

@@ -197,11 +197,6 @@ const User = {
         WHERE user_id = ?
       `).run(userObj.nama_lengkap, userObj.username, userObj.id);
 
-      db.prepare(`
-        UPDATE pengajuan_cuti
-        SET user_id = NULL
-        WHERE user_id = ?
-      `).run(userObj.id);
 
       db.prepare(`
         UPDATE audit_log

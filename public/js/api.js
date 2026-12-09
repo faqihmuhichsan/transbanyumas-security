@@ -1,6 +1,6 @@
 /**
  * API Client & Persistent Local Fallback Store (Clean Production Baseline v3)
- * Includes Profiles, Leave/Shift Forms (Cuti/Izin), Extensible Production Config & Privacy Policy
+ * Includes Profiles, Extensible Production Config & Privacy Policy
  * PT. Banyumas Raya Transportasi ("Trans Banyumas")
  */
 
@@ -10,9 +10,9 @@
     if (localStorage.getItem('tb_app_version') !== PROD_VERSION) {
       [
         'tb_token', 'token', 'tb_refresh_token', 'tb_user', 'user',
-        'tb_demo_users_v2', 'tb_demo_reports_v2', 'tb_demo_cuti_v2',
+        'tb_demo_users_v2', 'tb_demo_reports_v2',
         'tb_demo_audit_v2', 'tb_demo_koridors_v2', 'tb_demo_permissions_v2', 'tb_demo_prod_v2',
-        'tb_prod_users_v3', 'tb_prod_reports_v3', 'tb_prod_cuti_v3',
+        'tb_prod_users_v3', 'tb_prod_reports_v3',
         'tb_prod_audit_v3', 'tb_prod_koridors_v3', 'tb_prod_permissions_v3', 'tb_prod_config_v3',
         'tb_last_koridor', 'tb_draft_patroli',
       ].forEach(k => localStorage.removeItem(k));
@@ -38,7 +38,7 @@ const DEFAULT_CHECKLIST_ITEMS = {
 const DEFAULT_ROLE_PERMISSIONS = {
   super_admin: {
     label: 'Super Admin',
-    description: 'Kontrol penuh atas akun, role, hak akses, semua laporan, persetujuan cuti, audit log, & mode production.',
+    description: 'Kontrol penuh atas akun, role, hak akses, semua laporan, audit log, & mode production.',
     dashboard_type: 'admin_panel',
     is_system: true,
     manage_users: true,
@@ -46,7 +46,6 @@ const DEFAULT_ROLE_PERMISSIONS = {
     view_all_reports: true,
     verify_reports: true,
     delete_reports: true,
-    approve_cuti: true,
     export_reports: true,
     view_audit_log: true,
     manage_settings: true,
@@ -58,7 +57,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
 const ROLE_PRESET_TEMPLATES = {
   admin: {
     label: 'Admin / Koordinator Lapangan',
-    description: 'Monitoring laporan patroli harian, tindak lanjut temuan, persetujuan cuti/izin, & daftar security.',
+    description: 'Monitoring laporan patroli harian, tindak lanjut temuan, & daftar security.',
     dashboard_type: 'admin_panel',
     is_system: false,
     manage_users: false,
@@ -66,7 +65,6 @@ const ROLE_PRESET_TEMPLATES = {
     view_all_reports: true,
     verify_reports: true,
     delete_reports: false,
-    approve_cuti: true,
     export_reports: true,
     view_audit_log: false,
     manage_settings: false,
@@ -75,7 +73,7 @@ const ROLE_PRESET_TEMPLATES = {
   },
   hrd: {
     label: 'HRD / Verifikator Pengajuan',
-    description: 'Memverifikasi dan menyetujui/menolak pengajuan cuti, izin, dan tukar shift petugas security tanpa akses kelola user atau laporan patroli.',
+    description: 'Verifikator laporan patroli petugas security tanpa akses kelola user.',
     dashboard_type: 'admin_panel',
     is_system: false,
     manage_users: false,
@@ -83,7 +81,6 @@ const ROLE_PRESET_TEMPLATES = {
     view_all_reports: false,
     verify_reports: false,
     delete_reports: false,
-    approve_cuti: true,
     export_reports: true,
     view_audit_log: false,
     manage_settings: false,
@@ -92,7 +89,7 @@ const ROLE_PRESET_TEMPLATES = {
   },
   security: {
     label: 'Petugas Security',
-    description: 'Mengirim laporan patroli, foto bukti, GPS, kelola profil security, & pengajuan cuti/izin.',
+    description: 'Mengirim laporan patroli, foto bukti, GPS, & kelola profil security.',
     dashboard_type: 'security_dashboard',
     is_system: false,
     manage_users: false,
@@ -100,7 +97,6 @@ const ROLE_PRESET_TEMPLATES = {
     view_all_reports: false,
     verify_reports: false,
     delete_reports: false,
-    approve_cuti: false,
     export_reports: true,
     view_audit_log: false,
     manage_settings: false,
@@ -159,7 +155,6 @@ function sanitizeRoleEntryClient(key, rawEntry = {}) {
     backup_database: false,
     view_all_reports: Boolean(rawEntry.view_all_reports),
     verify_reports: Boolean(rawEntry.verify_reports),
-    approve_cuti: Boolean(rawEntry.approve_cuti),
     export_reports: rawEntry.export_reports !== undefined ? Boolean(rawEntry.export_reports) : true,
     delete_reports: Boolean(rawEntry.delete_reports),
     submit_patrol: rawEntry.submit_patrol !== undefined ? Boolean(rawEntry.submit_patrol) : (dashType === 'security_dashboard'),
@@ -180,8 +175,6 @@ const DEFAULT_PROD_CONFIG = {
   foto_mandatory: true,
   max_photos_per_report: 6,
   gps_radius_meters: 200,
-  cuti_quota_yearly: 12,
-  cuti_max_days: 7,
   shift_pagi_mulai: '07:00',
   shift_pagi_selesai: '19:00',
   shift_malam_mulai: '19:00',
@@ -193,7 +186,15 @@ const DEFAULT_PROD_CONFIG = {
   reset_password_default: 'Banyumas#2026',
   privacy_policy_title: 'Kebijakan Privasi & Tata Kelola Data Operasional Security Trans Banyumas',
   privacy_policy_updated: new Date().toISOString().slice(0, 10),
-  privacy_policy_text: `1. PENGUMPULAN DATA: Aplikasi Patroli Security PT. Banyumas Raya Transportasi ("Trans Banyumas") mengumpulkan data identitas petugas (Nama, No. ID Karyawan, Divisi, No. HP), koordinat lokasi GPS saat pelaporan patroli, foto bukti kondisi lapangan, serta formulir pengajuan Cuti / Izin / Tukar Shift / Tukar Libur.\n\n2. TUJUAN PENGGUNAAN: Data lokasi GPS dan bukti foto hanya dipakai untuk verifikasi kehadiran patroli, keamanan pool & koridor BRT, tindak lanjut temuan lapangan, serta administrasi HRD dan Kepala Operasional.\n\n3. KEAMANAN & ENKRIPSI: Seluruh kata sandi akun dilindungi hashing Bcrypt 12 rounds dan autentikasi berbasis JWT (JSON Web Token) sesuai standar production.\n\n4. HAK AKSES & KERAHASIAAN: Data hanya diakses oleh Petugas bersangkutan, Kepala Operasional/Admin sesuai izin peran, HRD, dan Super Admin. PT. Banyumas Raya Transportasi tidak pernah membagikan data karyawan kepada pihak luar tanpa dasar hukum yang sah.\n\n5. RETENSI ARSIP: Data laporan patroli dan arsip cuti disimpan selama masa retensi yang ditentukan Super Admin guna audit operasional perusahaan.`,
+  privacy_policy_text: `1. PENGUMPULAN DATA: Aplikasi Patroli Security PT. Banyumas Raya Transportasi ("Trans Banyumas") mengumpulkan data identitas petugas (Nama, No. ID Karyawan, Divisi, No. HP), koordinat lokasi GPS saat pelaporan patroli, dan foto bukti kondisi lapangan.
+
+2. TUJUAN PENGGUNAAN: Data lokasi GPS dan bukti foto hanya dipakai untuk verifikasi kehadiran patroli, keamanan pool & koridor BRT, dan tindak lanjut temuan lapangan.
+
+3. KEAMANAN & ENKRIPSI: Seluruh kata sandi akun dilindungi hashing Bcrypt 12 rounds dan autentikasi berbasis JWT (JSON Web Token) sesuai standar production.
+
+4. HAK AKSES & KERAHASIAAN: Data hanya diakses oleh Petugas bersangkutan, Kepala Operasional/Admin sesuai izin peran, HRD, dan Super Admin. PT. Banyumas Raya Transportasi tidak pernah membagikan data karyawan kepada pihak luar tanpa dasar hukum yang sah.
+
+5. RETENSI ARSIP: Data laporan patroli dan foto bukti disimpan selama masa retensi yang ditentukan Super Admin guna audit operasional perusahaan.`,
 };
 
 function calcDaysClient(startStr, endStr) {
@@ -209,7 +210,6 @@ const DemoStore = {
   KEYS: {
     USERS: 'tb_prod_users_v4',
     REPORTS: 'tb_prod_reports_v4',
-    CUTI: 'tb_prod_cuti_v4',
     AUDIT: 'tb_prod_audit_v4',
     KORIDOR: 'tb_prod_koridors_v4',
     PERMS: 'tb_prod_permissions_v4',
@@ -242,10 +242,6 @@ const DemoStore = {
 
     if (!localStorage.getItem(this.KEYS.REPORTS)) {
       localStorage.setItem(this.KEYS.REPORTS, JSON.stringify([]));
-    }
-
-    if (!localStorage.getItem(this.KEYS.CUTI)) {
-      localStorage.setItem(this.KEYS.CUTI, JSON.stringify([]));
     }
 
     if (!localStorage.getItem(this.KEYS.AUDIT)) {
@@ -330,7 +326,6 @@ const DemoStore = {
         view_all_reports: Boolean(cfg.view_all_reports),
         verify_reports: Boolean(cfg.verify_reports),
         delete_reports: Boolean(cfg.delete_reports),
-        approve_cuti: Boolean(cfg.approve_cuti),
         export_reports: Boolean(cfg.export_reports),
         view_audit_log: Boolean(cfg.view_audit_log),
         manage_settings: Boolean(cfg.manage_settings),
@@ -613,7 +608,6 @@ const DemoStore = {
       const users = this.read(this.KEYS.USERS, []).filter(u => u.role === 'super_admin');
       this.write(this.KEYS.USERS, users);
       this.write(this.KEYS.REPORTS, []);
-      this.write(this.KEYS.CUTI, []);
       this.write(this.KEYS.AUDIT, []);
       this.write(this.KEYS.PERMS, { super_admin: { ...DEFAULT_ROLE_PERMISSIONS.super_admin } });
       this.addAudit(user, 'RESET_PRODUCTION_DATA', { initiated_by: user.username, reset_roles: true }, 'system', null);
@@ -624,7 +618,6 @@ const DemoStore = {
       if (user.role !== 'super_admin') throw new Error('Akses ditolak. Khusus Super Admin.');
       const users = this.read(this.KEYS.USERS, []);
       const reports = this.read(this.KEYS.REPORTS, []);
-      const cutis = this.read(this.KEYS.CUTI, []);
       const audits = this.read(this.KEYS.AUDIT, []);
       return {
         success: true,
@@ -632,11 +625,10 @@ const DemoStore = {
           version: '3.0.0-prod',
           node_env: 'production',
           database: 'LocalStorage Production Sync',
-          dbSize: `${Math.round((JSON.stringify(reports).length + JSON.stringify(cutis).length + JSON.stringify(audits).length) / 1024)} KB`,
+          dbSize: `${Math.round((JSON.stringify(reports).length + JSON.stringify(audits).length) / 1024)} KB`,
           totalUsers: users.length,
           totalLaporan: reports.length,
-          totalCuti: cutis.length,
-          totalAudit: audits.length,
+              totalAudit: audits.length,
         },
       };
     }
@@ -840,139 +832,6 @@ const DemoStore = {
         this.write(this.KEYS.USERS, users);
         this.addAudit(user, 'DELETE_USER', { username: targetUser.username, role: targetUser.role });
         return { success: true, message: `User "${targetUser.username}" berhasil dihapus permanen.` };
-      }
-    }
-
-    // Cuti / Izin / Tukar Shift Endpoints
-    if (pathOnly.startsWith('/api/cuti')) {
-      let cutis = this.read(this.KEYS.CUTI, []);
-
-      if (pathOnly.endsWith('/rekap/bulanan')) {
-        const bulanParam = params.get('bulan') || '';
-        const tahunParam = params.get('tahun') || '';
-        let ym = new Date().toISOString().slice(0, 7);
-        if (bulanParam.includes('-')) ym = bulanParam;
-        else if (bulanParam && tahunParam) ym = `${tahunParam}-${String(bulanParam).padStart(2, '0')}`;
-
-        let rows = cutis.filter(c => (c.tgl_mulai || '').startsWith(ym) || (c.tgl_pengajuan || '').startsWith(ym));
-        const canViewAllCuti = this.hasPerm(user, 'view_all_reports') || this.hasPerm(user, 'approve_cuti');
-        if (!canViewAllCuti) rows = rows.filter(c => c.user_id === user.id || c.pemohon_nama === user.nama_lengkap);
-
-        const byJenis = {};
-        const byPemohon = {};
-        rows.forEach(r => {
-          byJenis[r.jenis_permohonan] = (byJenis[r.jenis_permohonan] || 0) + 1;
-          const k = `${r.pemohon_nama}|${r.pemohon_no_id}`;
-          if (!byPemohon[k]) {
-            byPemohon[k] = { pemohon_nama: r.pemohon_nama, pemohon_no_id: r.pemohon_no_id, pemohon_divisi: r.pemohon_divisi, total: 0, disetujui: 0, menunggu: 0, ditolak: 0, total_hari: 0 };
-          }
-          byPemohon[k].total++;
-          if (r.status === 'disetujui') {
-            byPemohon[k].disetujui++;
-            byPemohon[k].total_hari += (r.jumlah_hari || 1);
-          } else if (r.status === 'menunggu') byPemohon[k].menunggu++;
-          else byPemohon[k].ditolak++;
-        });
-
-        return {
-          success: true,
-          data: {
-            total: rows.length,
-            menunggu: rows.filter(r => r.status === 'menunggu').length,
-            disetujui: rows.filter(r => r.status === 'disetujui').length,
-            ditolak: rows.filter(r => r.status === 'ditolak').length,
-            totalHariDisetujui: rows.filter(r => r.status === 'disetujui').reduce((s, r) => s + (r.jumlah_hari || 1), 0),
-            byJenis,
-            byPemohon: Object.values(byPemohon),
-            items: rows,
-          },
-        };
-      }
-
-      const idMatch = pathOnly.match(/\/api\/cuti\/(\d+)/);
-      const targetId = idMatch ? parseInt(idMatch[1], 10) : null;
-
-      if (pathOnly.endsWith('/status') && method === 'PUT' && targetId) {
-        if (!this.hasPerm(user, 'approve_cuti')) throw new Error('Akses ditolak.');
-        const idx = cutis.findIndex(c => c.id === targetId);
-        if (idx === -1) throw new Error('Pengajuan tidak ditemukan.');
-        cutis[idx].status = body.status || 'disetujui';
-        cutis[idx].catatan_approver = body.catatan_approver || '';
-        cutis[idx].disetujui_oleh = `${user.nama_lengkap} (${user.role === 'super_admin' ? 'HRD / Super Admin' : 'Kepala Operasional'})`;
-        cutis[idx].disetujui_at = new Date().toISOString();
-        this.write(this.KEYS.CUTI, cutis);
-        this.addAudit(user, 'APPROVE_CUTI', { id: targetId, status: cutis[idx].status });
-        return { success: true, message: `Status pengajuan diperbarui: ${cutis[idx].status.toUpperCase()}`, data: cutis[idx] };
-      }
-
-      if (method === 'GET' && targetId) {
-        const item = cutis.find(c => c.id === targetId);
-        if (!item) throw new Error('Pengajuan tidak ditemukan.');
-        return { success: true, data: item };
-      }
-
-      if (method === 'GET') {
-        let list = cutis.slice();
-        const canViewAllCuti = this.hasPerm(user, 'view_all_reports') || this.hasPerm(user, 'approve_cuti');
-        if (!canViewAllCuti) {
-          list = list.filter(c => c.user_id === user.id || c.pemohon_nama === user.nama_lengkap);
-        }
-        const bulan = params.get('bulan');
-        const jenis = params.get('jenis');
-        const status = params.get('status');
-        const search = (params.get('search') || '').toLowerCase();
-        if (bulan) list = list.filter(c => (c.tgl_mulai || '').startsWith(bulan) || (c.tgl_pengajuan || '').startsWith(bulan));
-        if (jenis) list = list.filter(c => c.jenis_permohonan === jenis);
-        if (status) list = list.filter(c => c.status === status);
-        if (search) list = list.filter(c => (c.pemohon_nama || '').toLowerCase().includes(search) || (c.pemohon_no_id || '').toLowerCase().includes(search) || (c.alasan || '').toLowerCase().includes(search));
-        return { success: true, data: list, total: list.length };
-      }
-
-      if (method === 'POST') {
-        if (!body.pemohon_nama || !body.pemohon_no_id || !body.jenis_permohonan || !body.tgl_pengajuan || !body.tgl_mulai || !body.tgl_masuk || !body.alasan) {
-          throw new Error('Lengkapi seluruh field formulir cuti/izin terlebih dahulu.');
-        }
-        const nextId = cutis.reduce((m, x) => Math.max(m, Number(x.id) || 0), 0) + 1;
-        const sDate = body.tgl_selesai || body.tgl_mulai;
-        const newCuti = {
-          id: nextId,
-          user_id: user.id,
-          pemohon_nama: body.pemohon_nama.trim(),
-          pemohon_no_id: body.pemohon_no_id.trim(),
-          pemohon_divisi: (body.pemohon_divisi || 'SECURITY').trim(),
-          jenis_permohonan: body.jenis_permohonan,
-          tgl_pengajuan: body.tgl_pengajuan,
-          tgl_mulai: body.tgl_mulai,
-          tgl_selesai: sDate,
-          tgl_masuk: body.tgl_masuk,
-          jumlah_hari: calcDaysClient(body.tgl_mulai, sDate),
-          alasan: body.alasan.trim(),
-          pengganti_nama: body.pengganti_nama ? body.pengganti_nama.trim() : '',
-          pengganti_no_id: body.pengganti_no_id ? body.pengganti_no_id.trim() : '',
-          pengganti_divisi: body.pengganti_divisi ? body.pengganti_divisi.trim() : 'SECURITY',
-          kota_surat: body.kota_surat || 'Purwokerto',
-          pernyataan_setuju: 1,
-          status: 'menunggu',
-          catatan_approver: '',
-          disetujui_oleh: '',
-          created_at: new Date().toISOString(),
-        };
-        cutis.unshift(newCuti);
-        this.write(this.KEYS.CUTI, cutis);
-        this.addAudit(user, 'CREATE_CUTI', { jenis: newCuti.jenis_permohonan, tgl_mulai: newCuti.tgl_mulai });
-        return { success: true, message: 'Formulir permohonan berhasil diajukan!', data: newCuti };
-      }
-
-      if (method === 'DELETE' && targetId) {
-        const target = cutis.find(c => c.id === targetId);
-        if (!target) throw new Error('Data tidak ditemukan.');
-        if (user.role !== 'super_admin' && !(target.user_id === user.id && target.status === 'menunggu')) {
-          throw new Error('Tidak dapat menghapus pengajuan yang sudah diproses.');
-        }
-        cutis = cutis.filter(c => c.id !== targetId);
-        this.write(this.KEYS.CUTI, cutis);
-        this.addAudit(user, 'DELETE_CUTI', { id: targetId });
-        return { success: true, message: 'Pengajuan dihapus.' };
       }
     }
 
@@ -1346,15 +1205,6 @@ const API = {
       Object.keys(params).forEach(k => { if (params[k]) query.append(k, params[k]); });
       return `${API.baseUrl}/api/laporan/export/csv?${query.toString()}`;
     },
-  },
-
-  cuti: {
-    getAll(params = {}) { return API.get('/api/cuti', params); },
-    getById(id) { return API.request(`/api/cuti/${id}`); },
-    create(data) { return API.request('/api/cuti', { method: 'POST', body: JSON.stringify(data) }); },
-    updateStatus(id, data) { return API.request(`/api/cuti/${id}/status`, { method: 'PUT', body: JSON.stringify(data) }); },
-    delete(id) { return API.request(`/api/cuti/${id}`, { method: 'DELETE' }); },
-    getRekapBulanan(params = {}) { return API.get('/api/cuti/rekap/bulanan', params); },
   },
 
   upload: {

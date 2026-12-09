@@ -37,7 +37,7 @@ const DEFAULT_CHECKLIST_ITEMS = {
 const DEFAULT_PERMISSIONS = {
   super_admin: {
     label: 'Super Admin',
-    description: 'Kontrol penuh atas akun, role, hak akses, laporan, cuti/izin, audit log, dan konfigurasi sistem.',
+    description: 'Kontrol penuh atas akun, role, hak akses, laporan, audit log, dan konfigurasi sistem.',
     dashboard_type: 'admin_panel',
     is_system: true,
     manage_users: true,
@@ -45,7 +45,6 @@ const DEFAULT_PERMISSIONS = {
     view_all_reports: true,
     verify_reports: true,
     delete_reports: true,
-    approve_cuti: true,
     export_reports: true,
     view_audit_log: true,
     manage_settings: true,
@@ -68,8 +67,6 @@ const DEFAULT_PRODUCTION_CONFIG = {
   foto_mandatory: true,
   max_photos_per_report: 6,
   gps_radius_meters: 200,
-  cuti_quota_yearly: 12,
-  cuti_max_days: 7,
   shift_pagi_mulai: '07:00',
   shift_pagi_selesai: '19:00',
   shift_malam_mulai: '19:00',
@@ -81,10 +78,17 @@ const DEFAULT_PRODUCTION_CONFIG = {
   min_password_length: 6,
   reset_password_default: 'Banyumas#2026',
   default_shift: 'Pagi',
-  cuti_approval_required: true,
   privacy_policy_title: 'Kebijakan Privasi & Tata Kelola Data Operasional Security Trans Banyumas',
   privacy_policy_updated: new Date().toISOString().slice(0, 10),
-  privacy_policy_text: `1. PENGUMPULAN DATA: Aplikasi Patroli Security PT. Banyumas Raya Transportasi ("Trans Banyumas") mengumpulkan identitas petugas (Nama, No. ID Karyawan, Divisi, No. HP), koordinat lokasi GPS saat pelaporan patroli, foto bukti kondisi lapangan, serta formulir pengajuan Cuti / Izin / Tukar Shift / Tukar Libur.\n\n2. TUJUAN PENGGUNAAN: Data GPS dan foto bukti digunakan khusus untuk verifikasi kehadiran patroli koridor, keamanan fasilitas pool/halte, tindak lanjut temuan operasional, serta administrasi HRD dan Kepala Operasional.\n\n3. KEAMANAN & ENKRIPSI: Seluruh kata sandi petugas dienkripsi menggunakan Bcrypt (12 rounds) dan pertukaran data diamankan menggunakan token JWT terotorisasi.\n\n4. HAK AKSES & KERAHASIAAN: Data hanya diakses oleh Petugas bersangkutan, Kepala Operasional/Admin sesuai izin peran, HRD, dan Super Admin berwenang. PT. Banyumas Raya Transportasi tidak pernah membagikan data karyawan kepada pihak luar.\n\n5. RETENSI ARSIP: Data laporan patroli, foto bukti, dan persetujuan cuti disimpan sesuai kebijakan retensi perusahaan untuk keperluan audit internal.`,
+  privacy_policy_text: `1. PENGUMPULAN DATA: Aplikasi Patroli Security PT. Banyumas Raya Transportasi ("Trans Banyumas") mengumpulkan identitas petugas (Nama, No. ID Karyawan, Divisi, No. HP), koordinat lokasi GPS saat pelaporan patroli, dan foto bukti kondisi lapangan.
+
+2. TUJUAN PENGGUNAAN: Data GPS dan foto bukti digunakan khusus untuk verifikasi kehadiran patroli koridor, keamanan fasilitas pool/halte, tindak lanjut temuan operasional.
+
+3. KEAMANAN & ENKRIPSI: Seluruh kata sandi petugas dienkripsi menggunakan Bcrypt (12 rounds) dan pertukaran data diamankan menggunakan token JWT terotorisasi.
+
+4. HAK AKSES & KERAHASIAAN: Data hanya diakses oleh Petugas bersangkutan, Kepala Operasional/Admin sesuai izin peran, HRD, dan Super Admin berwenang. PT. Banyumas Raya Transportasi tidak pernah membagikan data karyawan kepada pihak luar.
+
+5. RETENSI ARSIP: Data laporan patroli dan foto bukti disimpan sesuai kebijakan retensi perusahaan untuk keperluan audit internal.`,
 };
 
 function runSafeMigrations() {
@@ -249,7 +253,6 @@ function runSafeMigrations() {
     db.transaction(() => {
       db.prepare('DELETE FROM foto_laporan').run();
       db.prepare('DELETE FROM laporan').run();
-      db.prepare('DELETE FROM pengajuan_cuti').run();
       db.prepare('DELETE FROM audit_log').run();
       db.prepare("DELETE FROM users WHERE role != 'super_admin' OR username != 'superadmin'").run();
       db.prepare("INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('role_permissions', ?, CURRENT_TIMESTAMP)")

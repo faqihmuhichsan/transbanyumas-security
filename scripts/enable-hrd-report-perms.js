@@ -99,7 +99,7 @@ console.log('\nRingkasan izin hrd sekarang:');
 console.log(JSON.stringify({
   view_all_reports: after.view_all_reports,
   verify_reports: after.verify_reports,
-  approve_cuti: after.approve_cuti,
+  
   export_reports: after.export_reports,
   dashboard_type: after.dashboard_type,
 }, null, 2));
