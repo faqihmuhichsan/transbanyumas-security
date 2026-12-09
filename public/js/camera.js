@@ -158,7 +158,7 @@ function renderGaleri() {
     const d = document.createElement('div');
     d.className = 'relative';
     d.innerHTML = `
-      <img onclick="bukaLightboxFoto(${i}, 'form')" src="${src}" loading="lazy" class="w-full aspect-[9/16] object-contain bg-slate-900 rounded-xl border border-slate-200 cursor-pointer hover:opacity-90 shadow-sm">
+      <img onclick="bukaLightboxFoto(${i}, 'form')" src="${src}" loading="lazy" class="w-full aspect-[9/16] object-cover bg-slate-900 rounded-xl border border-slate-200 cursor-pointer hover:opacity-90 shadow-sm">
       <button type="button" onclick="hapusFoto(${i})" class="absolute -top-1.5 -right-1.5 bg-red-600 text-white w-5 h-5 rounded-full text-xs font-extrabold shadow flex items-center justify-center">×</button>
     `;
     g.appendChild(d);

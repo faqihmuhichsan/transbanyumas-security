@@ -926,7 +926,7 @@ function renderPhotosThumbCell(r) {
     const rId = r.id || r._id;
     const thumbs = photos.slice(0, 2).map((src, i) => `
         <img src="${src}" onclick="event.stopPropagation(); openAdminLightboxByReport('${rId}', ${i})"
-             class="w-10 aspect-[9/16] object-contain bg-slate-900 rounded-lg border border-slate-200 cursor-pointer hover:scale-105 transition shadow-sm"
+             class="w-10 aspect-[9/16] object-cover bg-slate-900 rounded-lg border border-slate-200 cursor-pointer hover:scale-105 transition shadow-sm"
              title="Klik perbesar foto ${i + 1}">
     `).join('');
     const extra = photos.length > 2 ? `<span class="text-[11px] font-bold bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded">+${photos.length - 2}</span>` : '';
@@ -2096,7 +2096,7 @@ function renderReportDetail(r) {
         ? `<div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 mt-2">
             ${photos.map((src, idx) => `
                 <div class="relative group cursor-pointer" onclick="openAdminLightboxByReport('${rid}', ${idx})">
-                    <img src="${src}" alt="Bukti ${idx + 1}" class="w-full aspect-[9/16] object-contain bg-slate-900 rounded-xl border border-slate-200 shadow-sm group-hover:opacity-90 transition">
+                    <img src="${src}" alt="Bukti ${idx + 1}" class="w-full aspect-[9/16] object-cover bg-slate-900 rounded-xl border border-slate-200 shadow-sm group-hover:opacity-90 transition">
                     <span class="absolute bottom-1.5 right-1.5 bg-black/70 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">Foto ${idx + 1}</span>
                 </div>
             `).join('')}
@@ -2668,7 +2668,7 @@ function renderStatsPhotoGallery(reports) {
             <div onclick="showReportDetail('${id}')" class="border border-slate-200 rounded-2xl overflow-hidden bg-white hover:shadow-md transition cursor-pointer flex flex-col">
                 ${cover
                     ? `<div class="relative aspect-[9/16] bg-slate-100">
-                        <img src="${cover}" class="w-full h-full object-contain bg-slate-900">
+                        <img src="${cover}" class="w-full h-full object-cover bg-slate-900">
                         <span class="absolute top-2 right-2 bg-black/70 text-white text-[11px] font-bold px-2 py-0.5 rounded-full">${photos.length} foto</span>
                         <span class="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[11px] font-bold ${r.status === 'aman' ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white'}">${r.status === 'aman' ? 'Aman' : 'Temuan'}</span>
                        </div>`
