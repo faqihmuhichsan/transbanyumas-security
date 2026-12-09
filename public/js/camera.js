@@ -32,7 +32,11 @@ async function bukaKamera() {
   try {
     hentikanKamera();
     stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: facing },
+      video: {
+        facingMode: facing,
+        width: { ideal: 1080 },
+        height: { ideal: 1920 },
+      },
       audio: false,
     });
     const video = document.getElementById('video');
@@ -65,7 +69,7 @@ function kompresFoto(dataURL, cb) {
     const sx = Math.round((img.width - cw) / 2);
     const sy = Math.round((img.height - ch) / 2);
 
-    const max = 1000;
+    const max = 1080; // Full HD portrait width (1080 x 1920)
     let w = cw;
     let h = ch;
     if (w > max) {
@@ -79,9 +83,9 @@ function kompresFoto(dataURL, cb) {
     ctx.drawImage(img, sx, sy, cw, ch, 0, 0, w, h);
 
     c.toBlob((blob) => {
-      const compressedUrl = c.toDataURL('image/jpeg', 0.72);
+      const compressedUrl = c.toDataURL('image/jpeg', 0.9);
       cb(compressedUrl, blob);
-    }, 'image/jpeg', 0.72);
+    }, 'image/jpeg', 0.9);
   };
   img.src = dataURL;
 }
@@ -107,7 +111,8 @@ function jepret() {
   c.height = sh;
   c.getContext('2d').drawImage(v, sx, sy, sw, sh, 0, 0, sw, sh);
 
-  const rawUrl = c.toDataURL('image/jpeg', 0.85);
+  // High quality first, so the second resize in kompresFoto keeps the detail.
+  const rawUrl = c.toDataURL('image/jpeg', 0.95);
   kompresFoto(rawUrl, (kecil, blob) => {
     document.getElementById('hasilFoto').src = kecil;
     window._lastCapturedBlob = blob;
