@@ -4,6 +4,7 @@
  */
 const express = require('express');
 const path = require('path');
+const fs = require('fs');
 const helmet = require('helmet');
 const cors = require('cors');
 const morgan = require('morgan');
@@ -60,6 +61,34 @@ app.use('/api', generalLimiter);
 app.use(express.json({ limit: '15mb' }));
 app.use(express.urlencoded({ extended: true, limit: '15mb' }));
 
+// Version token for JS/CSS links (?v=...). A new deploy or restart gets a new token,
+// so the browser fetches the changed files instead of a stale cached copy.
+const publicDir = path.join(__dirname, '..', 'public');
+const assetVersion = String(process.env.APP_VERSION || process.env.FLY_MACHINE_VERSION || '').trim() || String(Date.now());
+const htmlCache = new Map();
+
+function renderHtml(filePath) {
+  if (htmlCache.has(filePath)) return htmlCache.get(filePath);
+  const html = fs.readFileSync(filePath, 'utf8').replace(/([?&]v=)[0-9A-Za-z._-]+/g, `$1${assetVersion}`);
+  htmlCache.set(filePath, html);
+  return html;
+}
+
+const ROOT_HTML_PATHS = new Set(['/', '/index.html', '/public', '/public/', '/public/index.html']);
+
+app.use((req, res, next) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+  const isRootHtml = ROOT_HTML_PATHS.has(req.path);
+  if (!isRootHtml && !req.path.endsWith('.html')) return next();
+  const rel = isRootHtml
+    ? '/index.html'
+    : (req.path.startsWith('/public/') ? req.path.slice('/public'.length) : req.path);
+  const filePath = path.resolve(publicDir, '.' + rel);
+  if (!filePath.startsWith(publicDir) || !fs.existsSync(filePath)) return next();
+  res.setHeader('Cache-Control', 'no-store');
+  res.type('html').send(renderHtml(filePath));
+});
+
 // Static files with clean production caching for media assets.
 // Mounted at both root and /public so links like /public/admin.html keep working.
 app.use('/public', express.static(path.join(__dirname, '..', 'public'), {
@@ -112,7 +141,8 @@ app.get('*', (req, res) => {
   if (req.path.startsWith('/api')) {
     return res.status(404).json({ success: false, message: 'Endpoint tidak ditemukan.' });
   }
-  res.sendFile(path.join(__dirname, '..', 'public', 'index.html'));
+  res.setHeader('Cache-Control', 'no-store');
+  res.type('html').send(renderHtml(path.join(__dirname, '..', 'public', 'index.html')));
 });
 
 app.use(errorHandler);

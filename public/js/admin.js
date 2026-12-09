@@ -1365,6 +1365,27 @@ function closeResetPasswordModal() {
     document.getElementById('modal-reset-password').classList.add('hidden');
 }
 
+function showResetPasswordResult(userName, password) {
+    document.getElementById('reset-result-user').textContent = userName || '-';
+    document.getElementById('reset-result-password').textContent = password || '-';
+    document.getElementById('modal-reset-password-result').classList.remove('hidden');
+}
+
+function closeResetPasswordResult() {
+    document.getElementById('modal-reset-password-result').classList.add('hidden');
+}
+
+async function copyResetResultPassword() {
+    const password = document.getElementById('reset-result-password')?.textContent || '';
+    if (!password || password === '-') return;
+    try {
+        await navigator.clipboard.writeText(password);
+        showToast('Sandi sementara disalin.', 'success');
+    } catch {
+        showToast('Gagal menyalin. Catat sandi secara manual.', 'warning');
+    }
+}
+
 async function submitResetPassword(event) {
     event.preventDefault();
     const userId = document.getElementById('reset-user-id').value;
@@ -1387,8 +1408,9 @@ async function submitResetPassword(event) {
         const payload = useDefault ? { use_default_password: true } : { password };
         const res = await apiCall('PUT', `/api/users/${userId}/reset-password`, payload);
         const tempPassword = res?.data?.temporary_password || password || await loadResetPasswordDefault(true);
-        showToast(`Sandi sementara berhasil dibuat: ${tempPassword} — petugas wajib menggantinya setelah login.`, 'success', 9000);
+        const targetName = document.getElementById('reset-user-name')?.textContent || '';
         closeResetPasswordModal();
+        showResetPasswordResult(targetName, tempPassword);
         await loadUsers();
     } catch (err) {
         showToast(err.message || 'Gagal reset password', 'error');
@@ -2797,6 +2819,7 @@ async function loadSettings() {
         setVal('cfg-kota-surat', cfg.kota_surat || 'Purwokerto');
         setVal('cfg-min-password', cfg.min_password_length || 6);
         setVal('cfg-reset-password', cfg.reset_password_default || 'Banyumas#2026');
+        AdminState.resetPasswordDefault = cfg.reset_password_default || AdminState.resetPasswordDefault;
         setVal('cfg-default-shift', cfg.default_shift || 'Pagi');
         setChk('cfg-cuti-approval', cfg.cuti_approval_required !== false);
 
@@ -2923,6 +2946,12 @@ async function saveProductionSettings(event) {
     event.preventDefault();
     if (!AdminState.isSuperAdmin) return;
 
+    const resetDefault = document.getElementById('cfg-reset-password')?.value.trim() || '';
+    if (resetDefault.length < 6) {
+        showToast('Sandi sementara reset minimal 6 karakter.', 'warning');
+        return;
+    }
+
     const payload = {
         environment: 'production',
         maintenance_mode: !!document.getElementById('cfg-maintenance')?.checked,
@@ -2949,7 +2978,7 @@ async function saveProductionSettings(event) {
         wa_koordinator: document.getElementById('cfg-wa-koordinator')?.value.trim() || '',
         kota_surat: document.getElementById('cfg-kota-surat')?.value.trim() || 'Purwokerto',
         min_password_length: Number(document.getElementById('cfg-min-password')?.value) || 6,
-        reset_password_default: document.getElementById('cfg-reset-password')?.value.trim() || 'Banyumas#2026',
+        reset_password_default: resetDefault,
         default_shift: document.getElementById('cfg-default-shift')?.value || 'Pagi',
         cuti_approval_required: !!document.getElementById('cfg-cuti-approval')?.checked,
     };

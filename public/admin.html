@@ -1225,6 +1225,28 @@
         </div>
     </div>
 
+    <!-- Reset Password Result Modal (must be closed manually) -->
+    <div id="modal-reset-password-result" class="fixed inset-0 z-[60] hidden">
+        <div class="modal-backdrop absolute inset-0"></div>
+        <div class="relative z-10 flex items-center justify-center min-h-screen p-4">
+            <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm fade-in">
+                <div class="p-6 border-b border-slate-100">
+                    <h3 class="text-lg font-extrabold text-slate-900">Sandi Sementara Dibuat</h3>
+                    <p class="text-xs text-slate-500 mt-0.5">Catat dulu sebelum menutup jendela ini.</p>
+                </div>
+                <div class="p-6 space-y-4">
+                    <p class="text-sm text-slate-600">Sandi sementara untuk <strong class="text-slate-900" id="reset-result-user">-</strong>:</p>
+                    <div class="flex items-center gap-2 p-3 rounded-xl border border-amber-300 bg-amber-50">
+                        <code id="reset-result-password" class="font-mono font-extrabold text-lg tracking-wide flex-1 break-all text-amber-900">-</code>
+                        <button type="button" onclick="copyResetResultPassword()" class="shrink-0 px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-800 text-xs font-bold hover:bg-amber-100 transition-colors">Salin</button>
+                    </div>
+                    <p class="text-xs text-amber-900 leading-relaxed">Jendela ini tidak menutup sendiri. Petugas login memakai sandi ini, lalu wajib menggantinya di menu Profil &amp; Ubah Sandi.</p>
+                    <button type="button" onclick="closeResetPasswordResult()" class="w-full px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-bold transition-colors">Saya sudah mencatat — Tutup</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Import User Modal (CSV) -->
     <div id="modal-import-users" class="fixed inset-0 z-50 hidden">
         <div class="modal-backdrop absolute inset-0" onclick="closeImportUsersModal()"></div>

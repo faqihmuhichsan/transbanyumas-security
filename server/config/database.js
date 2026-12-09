@@ -228,6 +228,19 @@ function runSafeMigrations() {
   insertSetting.run('role_permissions', JSON.stringify(DEFAULT_PERMISSIONS));
   insertSetting.run('production_config', JSON.stringify(DEFAULT_PRODUCTION_CONFIG));
 
+  // Store the shared temporary reset password explicitly in production_config,
+  // so Settings shows the real value and resets never fall back silently.
+  const prodCfgRow = db.prepare("SELECT value FROM settings WHERE key = 'production_config'").get();
+  if (prodCfgRow) {
+    let prodCfg = {};
+    try { prodCfg = JSON.parse(prodCfgRow.value) || {}; } catch { prodCfg = {}; }
+    if (!prodCfg.reset_password_default) {
+      prodCfg.reset_password_default = DEFAULT_PRODUCTION_CONFIG.reset_password_default;
+      db.prepare("UPDATE settings SET value = ?, updated_at = CURRENT_TIMESTAMP WHERE key = 'production_config'")
+        .run(JSON.stringify(prodCfg));
+    }
+  }
+
   // One-time Production Reset Migration (v4): resets role structure and accounts
   // so only 1 Super Admin account and Super Admin role exist initially for clean Production setup.
   const prodInitFlag = db.prepare("SELECT value FROM settings WHERE key = 'production_clean_v4'").get();

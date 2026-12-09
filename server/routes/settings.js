@@ -393,6 +393,16 @@ router.put('/production', requireRole('super_admin'), (req, res) => {
   const current = { ...db.DEFAULT_PRODUCTION_CONFIG, ...getSetting('production_config', {}) };
   const b = req.body || {};
 
+  const requestedResetPassword = b.reset_password_default !== undefined
+    ? String(b.reset_password_default).trim()
+    : null;
+  if (requestedResetPassword !== null && requestedResetPassword.length < 6) {
+    return res.status(400).json({
+      success: false,
+      message: 'Sandi sementara reset minimal 6 karakter. Perubahan lain tidak disimpan.',
+    });
+  }
+
   const updated = {
     ...current,
     environment: b.environment || 'production',
@@ -419,9 +429,7 @@ router.put('/production', requireRole('super_admin'), (req, res) => {
     login_max_attempts: Number(b.login_max_attempts) || current.login_max_attempts || 25,
     data_retention_days: Number(b.data_retention_days) || current.data_retention_days || 365,
     min_password_length: Number(b.min_password_length) || current.min_password_length || 6,
-    reset_password_default: (b.reset_password_default && String(b.reset_password_default).trim().length >= 6)
-      ? String(b.reset_password_default).trim()
-      : (current.reset_password_default || 'Banyumas#2026'),
+    reset_password_default: requestedResetPassword || current.reset_password_default || db.DEFAULT_PRODUCTION_CONFIG.reset_password_default || 'Banyumas#2026',
     default_shift: b.default_shift || current.default_shift || 'Pagi',
     cuti_approval_required: typeof b.cuti_approval_required === 'boolean' ? b.cuti_approval_required : current.cuti_approval_required !== false,
     privacy_policy_title: b.privacy_policy_title !== undefined ? String(b.privacy_policy_title).trim() : current.privacy_policy_title,
