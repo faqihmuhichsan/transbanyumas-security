@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
+  <link rel="manifest" href="/manifest.json">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5">
   <title>Security Patrol • PT. Trans Banyumas</title>
@@ -954,5 +955,6 @@
   <script src="js/laporan.js?v=20261213"></script>
   <script src="js/rekap.js?v=20261213"></script>
   <script src="js/app.js?v=20261213"></script>
+<script>if('serviceWorker' in navigator){navigator.serviceWorker.register('/service-worker.js').catch(()=>{});}</script>
 </body>
 </html>

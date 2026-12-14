@@ -7,12 +7,18 @@
     "start": "node server/server.js",
     "dev": "nodemon server/server.js",
     "seed": "node server/database/seed.js",
-    "migrate": "node -e \"require('./server/config/database.js')\""
+    "migrate": "node -e \"require('./server/config/database.js')\"",
+    "test": "node scripts/smoke-test.js"
   },
-  "keywords": ["security", "patrol", "trans-banyumas"],
+  "keywords": [
+    "security",
+    "patrol",
+    "trans-banyumas"
+  ],
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "archiver": "^8.0.0",
     "bcryptjs": "^2.4.3",
     "better-sqlite3": "^11.6.0",
     "cors": "^2.8.5",

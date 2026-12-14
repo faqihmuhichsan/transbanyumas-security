@@ -513,4 +513,18 @@ router.get('/backup', requireRole('super_admin'), (req, res) => {
   res.download(db.DB_PATH, `backup-security-transbanyumas-${new Date().toISOString().slice(0, 10)}.db`);
 });
 
+router.get('/backup/full', requireRole('super_admin'), (req, res) => {
+  const archiver = require('archiver');
+  const uploadDir = process.env.UPLOAD_DIR || './uploads';
+  const archive = archiver('zip', { zlib: { level: 9 } });
+  const name = `backup-security-transbanyumas-full-${new Date().toISOString().slice(0, 10)}.zip`;
+  res.attachment(name);
+  archive.on('error', (err) => { throw err; });
+  archive.pipe(res);
+  if (fs.existsSync(db.DB_PATH)) archive.file(db.DB_PATH, { name: 'security.db' });
+  if (fs.existsSync(uploadDir)) archive.directory(uploadDir, 'uploads');
+  archive.finalize();
+  auditLog({ userId: req.user.id, action: 'BACKUP_FULL', targetTable: 'settings', ipAddress: req.ip, userAgent: req.headers['user-agent'] });
+});
+
 module.exports = router;

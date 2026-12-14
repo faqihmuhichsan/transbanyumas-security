@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
+  <link rel="manifest" href="/manifest.json">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ADMIN PANEL - Security Trans Banyumas</title>
@@ -1294,5 +1295,6 @@
     <script src="js/auth.js?v=20261212"></script>
     <script src="js/ui.js?v=20261212"></script>
     <script src="js/admin.js?v=20261212"></script>
+<script>if('serviceWorker' in navigator){navigator.serviceWorker.register('/service-worker.js').catch(()=>{});}</script>
 </body>
 </html>

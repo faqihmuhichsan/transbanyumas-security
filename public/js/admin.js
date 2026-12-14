@@ -2944,7 +2944,7 @@ async function backupDatabase() {
             return;
         }
 
-        const response = await fetch(`${API.baseUrl}/api/settings/backup`, {
+        const response = await fetch(`${API.baseUrl}/api/settings/backup/full`, {
             headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
         if (!response.ok) throw new Error('Backup gagal');
@@ -2952,7 +2952,7 @@ async function backupDatabase() {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `backup-security-transbanyumas-${formatDateFile(new Date())}.db`;
+        a.download = `backup-security-transbanyumas-${formatDateFile(new Date())}.zip`;
         a.click();
         URL.revokeObjectURL(url);
         showToast('Backup database SQLite berhasil didownload!', 'success');
