@@ -36,7 +36,7 @@ const DEFAULT_CHECKLIST_ITEMS = {
 
 const DEFAULT_PERMISSIONS = {
   super_admin: {
-    label: 'Super Admin',
+    label: 'IT / ADMINISTRATOR',
     description: 'Kontrol penuh atas akun, role, hak akses, laporan, audit log, dan konfigurasi sistem.',
     dashboard_type: 'admin_panel',
     is_system: true,
