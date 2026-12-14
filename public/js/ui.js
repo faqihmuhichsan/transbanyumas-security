@@ -136,14 +136,22 @@ function bukaModal(id) {
 }
 
 function parseTanggal(d) {
-  if (d instanceof Date) return d;
-  if (typeof d !== 'string') return new Date(d);
+  if (d instanceof Date) return isNaN(d.getTime()) ? new Date() : d;
+  if (d === null || d === undefined || d === '') return new Date();
+  if (typeof d !== 'string') {
+    const parsed = new Date(d);
+    return isNaN(parsed.getTime()) ? new Date() : parsed;
+  }
   // SQLite stores UTC without a timezone marker. Treat such strings as UTC.
   const s = d.trim();
-  if (/\d$/.test(s) && !/[zZ]|[+-]\d{2}:?\d{2}$/.test(s)) {
-    return new Date(s.replace(' ', 'T') + 'Z');
+  let iso = s;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    iso = s + 'T00:00:00Z';
+  } else if (/\d$/.test(s) && !/[zZ]|[+-]\d{2}:?\d{2}$/.test(s)) {
+    iso = s.replace(' ', 'T') + 'Z';
   }
-  return new Date(s);
+  const parsed = new Date(iso);
+  return isNaN(parsed.getTime()) ? new Date() : parsed;
 }
 
 function tanggalIndo(d = new Date()) {
@@ -163,6 +171,17 @@ function formatWaktu(d = new Date()) {
     timeZone: 'Asia/Jakarta',
     hour: '2-digit',
     minute: '2-digit',
+  }) + ' WIB';
+}
+
+function formatWaktuLengkap(d = new Date()) {
+  const dateObj = parseTanggal(d);
+  return dateObj.toLocaleTimeString('id-ID', {
+    timeZone: 'Asia/Jakarta',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
   }) + ' WIB';
 }
 
@@ -190,5 +209,6 @@ window.tutupModal = tutupModal;
 window.bukaModal = bukaModal;
 window.tanggalIndo = tanggalIndo;
 window.formatWaktu = formatWaktu;
+window.formatWaktuLengkap = formatWaktuLengkap;
 window.showLoading = showLoading;
 window.hideLoading = hideLoading;
