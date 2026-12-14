@@ -1895,6 +1895,7 @@ function filterReports() {
     const petugas = document.getElementById('report-petugas-filter')?.value || '';
     const dateFrom = document.getElementById('report-date-from')?.value || '';
     const dateTo = document.getElementById('report-date-to')?.value || '';
+    const search = (document.getElementById('report-search')?.value || '').toLowerCase().trim();
 
     AdminState.filteredReports = AdminState.reports.filter(r => {
         let match = true;
@@ -1912,6 +1913,12 @@ function filterReports() {
         const rDate = (getReportTime(r) || '').substring(0, 10);
         if (dateFrom) match = match && rDate >= dateFrom;
         if (dateTo) match = match && rDate <= dateTo;
+        if (search) {
+            const reporter = getReportReporter(r);
+            const haystack = [r.titik, r.koridor, r.catatan, r.status, r.petugas_nama, r.petugas_username, r.username, reporter]
+                .filter(Boolean).join(' ').toLowerCase();
+            match = match && haystack.includes(search);
+        }
         return match;
     });
 

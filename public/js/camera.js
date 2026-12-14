@@ -114,9 +114,9 @@ function kompresFoto(dataURL, cb) {
     ctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
 
     c.toBlob((blob) => {
-      const compressedUrl = c.toDataURL('image/jpeg', 0.9);
+      const compressedUrl = c.toDataURL('image/jpeg', 0.8);
       cb(compressedUrl, blob);
-    }, 'image/jpeg', 0.9);
+    }, 'image/jpeg', 0.8);
   };
   img.src = dataURL;
 }
@@ -134,7 +134,7 @@ function jepret() {
   c.getContext('2d').drawImage(v, 0, 0, vw, vh);
 
   // High quality first, so the crop in kompresFoto keeps the detail.
-  const rawUrl = c.toDataURL('image/jpeg', 0.95);
+  const rawUrl = c.toDataURL('image/jpeg', 0.9);
   window._lastRawCapture = rawUrl;
   kompresFoto(rawUrl, (kecil, blob) => {
     document.getElementById('hasilFoto').src = kecil;
