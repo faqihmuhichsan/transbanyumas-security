@@ -8,7 +8,8 @@
     "dev": "nodemon server/server.js",
     "seed": "node server/database/seed.js",
     "migrate": "node -e \"require('./server/config/database.js')\"",
-    "test": "node scripts/smoke-test.js"
+    "test": "node scripts/smoke-test.js",
+    "test:permissions": "node scripts/test-permissions.js"
   },
   "keywords": [
     "security",

@@ -4,7 +4,8 @@ const ASSETS = [
   '/dashboard.html',
   '/admin.html',
   '/index.html',
-  '/manifest.json'
+  '/manifest.json',
+  '/assets/img/logo-transbanyumas.png'
 ];
 
 self.addEventListener('install', (event) => {

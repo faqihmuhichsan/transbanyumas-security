@@ -515,16 +515,38 @@ router.get('/backup', requireRole('super_admin'), (req, res) => {
 
 router.get('/backup/full', requireRole('super_admin'), (req, res) => {
   const archiver = require('archiver');
-  const uploadDir = process.env.UPLOAD_DIR || './uploads';
-  const archive = archiver('zip', { zlib: { level: 9 } });
-  const name = `backup-security-transbanyumas-full-${new Date().toISOString().slice(0, 10)}.zip`;
+  const uploadDir = process.env.UPLOAD_DIR || '/data/uploads';
+
+  if (!db.DB_PATH || !fs.existsSync(db.DB_PATH)) {
+    return res.status(404).json({ success: false, message: 'File database tidak ditemukan.' });
+  }
+
+  const safeDate = new Date().toISOString().slice(0, 10);
+  const name = `backup-security-transbanyumas-full-${safeDate}.zip`;
   res.attachment(name);
-  archive.on('error', (err) => { throw err; });
+  res.setHeader('Content-Type', 'application/zip');
+
+  const archive = archiver('zip', { zlib: { level: 9 } });
+  let auditDone = false;
+  const writeAudit = () => {
+    if (auditDone) return;
+    auditDone = true;
+    auditLog({ userId: req.user.id, action: 'BACKUP_FULL', targetTable: 'settings', ipAddress: req.ip, userAgent: req.headers['user-agent'] });
+  };
+
+  archive.on('warning', (err) => {
+    if (err.code !== 'ENOENT') throw err;
+  });
+  archive.on('error', (err) => {
+    if (!res.headersSent) res.status(500).json({ success: false, message: 'Backup gagal.' });
+    else res.end();
+  });
+  archive.on('end', writeAudit);
   archive.pipe(res);
-  if (fs.existsSync(db.DB_PATH)) archive.file(db.DB_PATH, { name: 'security.db' });
+
+  archive.file(db.DB_PATH, { name: 'security.db' });
   if (fs.existsSync(uploadDir)) archive.directory(uploadDir, 'uploads');
   archive.finalize();
-  auditLog({ userId: req.user.id, action: 'BACKUP_FULL', targetTable: 'settings', ipAddress: req.ip, userAgent: req.headers['user-agent'] });
 });
 
 module.exports = router;
