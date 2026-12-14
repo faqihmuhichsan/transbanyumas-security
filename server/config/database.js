@@ -36,7 +36,7 @@ const DEFAULT_CHECKLIST_ITEMS = {
 
 const DEFAULT_PERMISSIONS = {
   super_admin: {
-    label: 'IT / ADMINISTRATOR',
+    label: 'Super Admin',
     description: 'Kontrol penuh atas akun, role, hak akses, laporan, audit log, dan konfigurasi sistem.',
     dashboard_type: 'admin_panel',
     is_system: true,
@@ -49,6 +49,54 @@ const DEFAULT_PERMISSIONS = {
     view_audit_log: true,
     manage_settings: true,
     backup_database: true,
+    submit_patrol: true,
+  },
+  admin: {
+    label: 'Admin / Koordinator Lapangan',
+    description: 'Monitoring patroli harian, tindak lanjut temuan, rekap bulanan, dan daftar security (read-only).',
+    dashboard_type: 'admin_panel',
+    is_system: false,
+    manage_users: false,
+    manage_roles: false,
+    view_all_reports: true,
+    verify_reports: true,
+    delete_reports: false,
+    export_reports: true,
+    view_audit_log: false,
+    manage_settings: false,
+    backup_database: false,
+    submit_patrol: false,
+  },
+  hrd: {
+    label: 'HRD / Verifikator Pengajuan',
+    description: 'Verifikator laporan patroli petugas security tanpa akses kelola user.',
+    dashboard_type: 'admin_panel',
+    is_system: false,
+    manage_users: false,
+    manage_roles: false,
+    view_all_reports: false,
+    verify_reports: false,
+    delete_reports: false,
+    export_reports: true,
+    view_audit_log: false,
+    manage_settings: false,
+    backup_database: false,
+    submit_patrol: false,
+  },
+  security: {
+    label: 'Petugas Security',
+    description: 'Mengirim laporan patroli, foto bukti, GPS, dan kelola profil KTA pribadi.',
+    dashboard_type: 'security_dashboard',
+    is_system: false,
+    manage_users: false,
+    manage_roles: false,
+    view_all_reports: false,
+    verify_reports: false,
+    delete_reports: false,
+    export_reports: true,
+    view_audit_log: false,
+    manage_settings: false,
+    backup_database: false,
     submit_patrol: true,
   },
 };
@@ -259,6 +307,28 @@ function runSafeMigrations() {
         .run(JSON.stringify(DEFAULT_PERMISSIONS));
       db.prepare("INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('production_clean_v4', 'true', CURRENT_TIMESTAMP)").run();
     })();
+  }
+
+  // Ensure default roles exist and role labels are not replaced by division names.
+  const roleRow = db.prepare("SELECT value FROM settings WHERE key = 'role_permissions'").get();
+  if (roleRow) {
+    let roles = {};
+    try { roles = JSON.parse(roleRow.value) || {}; } catch { roles = {}; }
+    let changed = false;
+    for (const [key, value] of Object.entries(DEFAULT_PERMISSIONS)) {
+      if (!roles[key]) {
+        roles[key] = value;
+        changed = true;
+      }
+    }
+    if (roles.super_admin && roles.super_admin.label === 'IT / ADMINISTRATOR') {
+      roles.super_admin.label = 'Super Admin';
+      changed = true;
+    }
+    if (changed) {
+      db.prepare("UPDATE settings SET value = ?, updated_at = CURRENT_TIMESTAMP WHERE key = 'role_permissions'")
+        .run(JSON.stringify(roles));
+    }
   }
 }
 
