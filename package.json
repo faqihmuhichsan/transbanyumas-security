@@ -8,8 +8,7 @@
     "dev": "nodemon server/server.js",
     "seed": "node server/database/seed.js",
     "migrate": "node -e \"require('./server/config/database.js')\"",
-    "test": "node scripts/smoke-test.js",
-    "test:permissions": "node scripts/test-permissions.js"
+    "test": "node scripts/smoke-test.js"
   },
   "keywords": [
     "security",
@@ -31,7 +30,6 @@
     "jsonwebtoken": "^9.0.2",
     "morgan": "^1.10.0",
     "multer": "^1.4.5-lts.1",
-    "sharp": "^0.35.6",
     "uuid": "^10.0.0"
   },
   "devDependencies": {

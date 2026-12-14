@@ -167,7 +167,7 @@ function teksLaporan(l) {
   const user = API.getUser();
   const nama = l.nama_lengkap || l.petugas_nama || (user ? user.nama_lengkap : 'Petugas');
   const waktu = (l.waktu_patroli || l.created_at)
-    ? tanggalIndo(l.waktu_patroli || l.created_at) + ' • ' + formatWaktuLengkap(l.waktu_patroli || l.created_at)
+    ? tanggalIndo(l.waktu_patroli || l.created_at) + ' • ' + formatWaktu(l.waktu_patroli || l.created_at)
     : '-';
 
   return `🛡️ *SECURITY - PT TRANS BANYUMAS*

@@ -1,12 +1,10 @@
-const CACHE_NAME = 'security-patrol-v4';
+const CACHE_NAME = 'security-patrol-v1';
 const ASSETS = [
   '/',
   '/dashboard.html',
   '/admin.html',
   '/index.html',
-  '/manifest.json',
-  '/assets/img/logo-transbanyumas.png',
-  '/assets/img/icon-192.png'
+  '/manifest.json'
 ];
 
 self.addEventListener('install', (event) => {
@@ -27,23 +25,7 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
-  const url = new URL(event.request.url);
-  const isCode = url.pathname.endsWith('.html') || url.pathname.endsWith('.js') || url.pathname.endsWith('.css') || url.pathname === '/';
-  if (isCode) {
-    event.respondWith(
-      fetch(event.request).then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-        return res;
-      }).catch(() => caches.match(event.request))
-    );
-    return;
-  }
   event.respondWith(
-    caches.match(event.request).then((cached) => cached || fetch(event.request).then((res) => {
-      const copy = res.clone();
-      caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-      return res;
-    }).catch(() => cached))
+    caches.match(event.request).then((cached) => cached || fetch(event.request).catch(() => cached))
   );
 });
