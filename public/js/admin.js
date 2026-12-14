@@ -536,6 +536,20 @@ function syncRoleDropdowns() {
             entries.map(([key, cfg]) => `<option value="${escapeHtml(key)}">${escapeHtml(cfg.label || key)}</option>`).join('');
         if (current) select.value = current;
     }
+
+    syncDivisiDropdown();
+}
+
+function syncDivisiDropdown() {
+    const select = document.getElementById('user-divisi');
+    if (!select) return;
+    const current = select.value;
+    const divisions = new Set();
+    Object.keys(AdminState.permissions || {}).forEach(key => divisions.add(suggestedDivisiForRole(key)));
+    ['SECURITY', 'HRD', 'IT / ADMINISTRATOR', 'OPERASIONAL', 'KEUANGAN', 'MANAJEMEN'].forEach(d => divisions.add(d));
+    select.innerHTML = '<option value="">Pilih Divisi</option>' +
+        [...divisions].sort().map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
+    if (current) select.value = current;
 }
 
 /**
@@ -552,15 +566,21 @@ function suggestedDivisiForRole(roleKey) {
 
 function bindDivisiToRole() {
     const select = document.getElementById('user-role');
-    const input = document.getElementById('user-divisi');
-    if (!select || !input || select.dataset.divisiSync === '1') return;
+    const divisiSelect = document.getElementById('user-divisi');
+    if (!select || !divisiSelect || select.dataset.divisiSync === '1') return;
     select.dataset.divisiSync = '1';
     select.addEventListener('change', () => {
-        const isAuto = !input.value.trim() || input.value === input.dataset.autoDivisi;
+        const isAuto = !divisiSelect.value || divisiSelect.value === divisiSelect.dataset.autoDivisi;
         if (!isAuto) return;
         const next = suggestedDivisiForRole(select.value);
-        input.value = next;
-        input.dataset.autoDivisi = next;
+        if (![...divisiSelect.options].some(o => o.value === next)) {
+            const opt = document.createElement('option');
+            opt.value = next;
+            opt.textContent = next;
+            divisiSelect.appendChild(opt);
+        }
+        divisiSelect.value = next;
+        divisiSelect.dataset.autoDivisi = next;
     });
 }
 
@@ -1191,15 +1211,26 @@ async function openUserModal(user = null) {
         usernameInput.value = user.username || '';
         document.getElementById('user-nama').value = user.nama_lengkap || user.nama || '';
         document.getElementById('user-noid').value = user.no_id_karyawan || '';
-        document.getElementById('user-divisi').value = user.divisi || 'SECURITY';
+        const divisiSelect = document.getElementById('user-divisi');
+        if (divisiSelect) {
+            if (![...divisiSelect.options].some(o => o.value === (user.divisi || 'SECURITY'))) {
+                const opt = document.createElement('option');
+                opt.value = user.divisi || 'SECURITY';
+                opt.textContent = user.divisi || 'SECURITY';
+                divisiSelect.appendChild(opt);
+            }
+            divisiSelect.value = user.divisi || 'SECURITY';
+        }
         document.getElementById('user-role').value = user.role || '';
         document.getElementById('user-nohp').value = user.no_hp || user.noHp || '';
 
         // Non Super Admin may only view the data and reset the password here.
-        ['user-nama', 'user-noid', 'user-divisi', 'user-nohp'].forEach(id => {
+        ['user-nama', 'user-noid', 'user-nohp'].forEach(id => {
             const el = document.getElementById(id);
             if (el) el.readOnly = limitedView;
         });
+        const divisiSelectEl = document.getElementById('user-divisi');
+        if (divisiSelectEl) divisiSelectEl.disabled = limitedView;
         const roleSelect = document.getElementById('user-role');
         if (roleSelect) roleSelect.disabled = limitedView;
         if (submitBtn) submitBtn.classList.toggle('hidden', limitedView);
@@ -1222,17 +1253,21 @@ async function openUserModal(user = null) {
         passwordInput.setAttribute('required', 'required');
         usernameInput.readOnly = false;
         usernameInput.classList.remove('bg-slate-100');
-        ['user-nama', 'user-noid', 'user-divisi', 'user-nohp'].forEach(id => {
+        ['user-nama', 'user-noid', 'user-nohp'].forEach(id => {
             const el = document.getElementById(id);
             if (el) el.readOnly = false;
         });
+        const divisiSelectAdd = document.getElementById('user-divisi');
+        if (divisiSelectAdd) divisiSelectAdd.disabled = false;
         const roleSelect = document.getElementById('user-role');
         if (roleSelect) roleSelect.disabled = false;
         if (submitBtn) submitBtn.classList.remove('hidden');
         if (resetSection) resetSection.classList.add('hidden');
         const divisiInput = document.getElementById('user-divisi');
-        divisiInput.value = '';
-        delete divisiInput.dataset.autoDivisi;
+        if (divisiInput) {
+            divisiInput.value = '';
+            delete divisiInput.dataset.autoDivisi;
+        }
     }
 
     bindDivisiToRole();
