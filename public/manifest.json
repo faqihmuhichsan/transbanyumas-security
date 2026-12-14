@@ -7,7 +7,7 @@
   "theme_color": "#0d9488",
   "icons": [
     {
-      "src": "/assets/img/logo-transbanyumas.png",
+      "src": "/assets/img/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any maskable"

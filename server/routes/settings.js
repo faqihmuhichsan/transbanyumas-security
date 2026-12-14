@@ -515,7 +515,7 @@ router.get('/backup', requireRole('super_admin'), (req, res) => {
 
 router.get('/backup/full', requireRole('super_admin'), (req, res) => {
   const archiver = require('archiver');
-  const uploadDir = process.env.UPLOAD_DIR || '/data/uploads';
+  const { UPLOAD_DIR: uploadDir } = require('../config/paths');
 
   if (!db.DB_PATH || !fs.existsSync(db.DB_PATH)) {
     return res.status(404).json({ success: false, message: 'File database tidak ditemukan.' });
