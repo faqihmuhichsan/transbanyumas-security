@@ -135,9 +135,21 @@ function bukaModal(id) {
   if (el) el.classList.remove('hidden');
 }
 
+function parseTanggal(d) {
+  if (d instanceof Date) return d;
+  if (typeof d !== 'string') return new Date(d);
+  // SQLite stores UTC without a timezone marker. Treat such strings as UTC.
+  const s = d.trim();
+  if (/\d$/.test(s) && !/[zZ]|[+-]\d{2}:?\d{2}$/.test(s)) {
+    return new Date(s.replace(' ', 'T') + 'Z');
+  }
+  return new Date(s);
+}
+
 function tanggalIndo(d = new Date()) {
-  const dateObj = typeof d === 'string' ? new Date(d) : d;
+  const dateObj = parseTanggal(d);
   return dateObj.toLocaleDateString('id-ID', {
+    timeZone: 'Asia/Jakarta',
     weekday: 'long',
     day: 'numeric',
     month: 'long',
@@ -146,8 +158,9 @@ function tanggalIndo(d = new Date()) {
 }
 
 function formatWaktu(d = new Date()) {
-  const dateObj = typeof d === 'string' ? new Date(d) : d;
+  const dateObj = parseTanggal(d);
   return dateObj.toLocaleTimeString('id-ID', {
+    timeZone: 'Asia/Jakarta',
     hour: '2-digit',
     minute: '2-digit',
   }) + ' WIB';
