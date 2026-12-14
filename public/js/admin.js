@@ -546,7 +546,9 @@ function syncDivisiDropdown() {
     const current = select.value;
     const divisions = new Set();
     Object.keys(AdminState.permissions || {}).forEach(key => divisions.add(suggestedDivisiForRole(key)));
-    ['SECURITY', 'HRD', 'IT / ADMINISTRATOR', 'OPERASIONAL', 'KEUANGAN', 'MANAJEMEN'].forEach(d => divisions.add(d));
+    if (divisions.size === 0) {
+        ['SECURITY', 'HRD', 'IT / ADMINISTRATOR', 'OPERASIONAL'].forEach(d => divisions.add(d));
+    }
     select.innerHTML = '<option value="">Pilih Divisi</option>' +
         [...divisions].sort().map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
     if (current) select.value = current;
