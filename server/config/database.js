@@ -321,8 +321,8 @@ function runSafeMigrations() {
         changed = true;
       }
     }
-    if (roles.super_admin && roles.super_admin.label === 'IT / ADMINISTRATOR') {
-      roles.super_admin.label = 'Super Admin';
+    if (!roles.super_admin || roles.super_admin.label !== 'Super Admin' || roles.super_admin.dashboard_type !== 'admin_panel') {
+      roles.super_admin = DEFAULT_PERMISSIONS.super_admin;
       changed = true;
     }
     if (changed) {
