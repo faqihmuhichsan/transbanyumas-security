@@ -30,7 +30,7 @@ const Laporan = {
   /**
    * List laporan with filters and pagination
    */
-  findAll({ page = 1, limit = 20, koridor, shift, status, tanggal_mulai, tanggal_selesai, user_id, search } = {}) {
+  findAll({ page = 1, limit = 20, koridor, shift, status, tanggal_mulai, tanggal_selesai, user_id, search, kategori } = {}) {
     const offset = (page - 1) * limit;
     let where = 'WHERE 1=1';
     const params = [];
@@ -46,6 +46,10 @@ const Laporan = {
     if (status) {
       where += ' AND l.status = ?';
       params.push(status);
+    }
+    if (kategori) {
+      where += ' AND l.kategori = ?';
+      params.push(kategori);
     }
     if (user_id) {
       where += ' AND l.user_id = ?';
@@ -103,11 +107,11 @@ const Laporan = {
   create(data, fotos = []) {
     const insertLaporan = db.prepare(`
       INSERT INTO laporan (
-        user_id, petugas_nama, petugas_username, koridor, shift, jam_shift,
+        user_id, petugas_nama, petugas_username, kategori, judul, koridor, shift, jam_shift,
         titik, items_cek, status, kondisi, prioritas, catatan,
         gps_lat, gps_lng, gps_akurasi, gps_dilewati, waktu_patroli
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))
     `);
 
     const insertFoto = db.prepare(`
@@ -120,10 +124,12 @@ const Laporan = {
         reportData.user_id,
         reportData.petugas_nama || null,
         reportData.petugas_username || null,
-        reportData.koridor,
-        reportData.shift,
+        reportData.kategori || 'Patroli',
+        reportData.judul || null,
+        reportData.koridor || reportData.kategori || 'Umum',
+        reportData.shift || '-',
         reportData.jam_shift || null,
-        reportData.titik,
+        reportData.titik || reportData.judul || reportData.kategori || 'Umum',
         reportData.items_cek ? (typeof reportData.items_cek === 'string' ? reportData.items_cek : JSON.stringify(reportData.items_cek)) : null,
         reportData.status || 'aman',
         reportData.kondisi || 'Baik',

@@ -67,14 +67,22 @@ const updateUserRules = [
 // Create laporan validation
 const createLaporanRules = [
   body('koridor')
-    .trim()
-    .notEmpty().withMessage('Koridor wajib diisi.'),
+    .optional({ values: 'falsy' })
+    .trim(),
   body('shift')
-    .trim()
-    .notEmpty().withMessage('Shift wajib diisi.'),
+    .optional({ values: 'falsy' })
+    .trim(),
   body('titik')
+    .optional({ values: 'falsy' })
+    .trim(),
+  body('kategori')
+    .optional({ values: 'falsy' })
     .trim()
-    .notEmpty().withMessage('Titik patroli wajib diisi.'),
+    .isLength({ max: 60 }).withMessage('Kategori maksimal 60 karakter.'),
+  body('judul')
+    .optional({ values: 'falsy' })
+    .trim()
+    .isLength({ max: 200 }).withMessage('Judul maksimal 200 karakter.'),
   body('status')
     .optional()
     .isIn(['aman', 'temuan']).withMessage('Status harus aman atau temuan.'),

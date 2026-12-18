@@ -101,7 +101,7 @@ router.get('/', (req, res) => {
   const {
     page = 1, limit = 50, koridor, shift, status,
     tanggal_mulai, tanggalDari, tanggal_selesai, tanggalSampai,
-    user_id, petugas, search,
+    user_id, petugas, search, kategori,
   } = req.query;
 
   let filteredUserId = user_id ? parseInt(user_id, 10) : (petugas ? parseInt(petugas, 10) : undefined);
@@ -121,6 +121,7 @@ router.get('/', (req, res) => {
     tanggal_selesai: tanggal_selesai || tanggalSampai,
     user_id: filteredUserId,
     search,
+    kategori,
   });
 
   res.json({ success: true, ...result });
@@ -153,7 +154,7 @@ router.post('/', requirePermission('submit_patrol'), createLaporanRules, (req, r
   }
 
   const {
-    koridor, shift, jam_shift, titik, items_cek,
+    kategori, judul, koridor, shift, jam_shift, titik, items_cek,
     status, kondisi, prioritas, catatan,
     gps_lat, gps_lng, gps_akurasi, gps_dilewati,
     waktu_patroli, fotos,
@@ -165,7 +166,7 @@ router.post('/', requirePermission('submit_patrol'), createLaporanRules, (req, r
     user_id: req.user.id,
     petugas_nama: currentUser ? currentUser.nama_lengkap : req.user.username,
     petugas_username: req.user.username,
-    koridor, shift, jam_shift, titik, items_cek,
+    kategori, judul, koridor, shift, jam_shift, titik, items_cek,
     status, kondisi, prioritas, catatan,
     gps_lat, gps_lng, gps_akurasi, gps_dilewati,
     waktu_patroli,

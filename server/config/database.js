@@ -158,6 +158,10 @@ function runSafeMigrations() {
 
   const laporanCols = db.prepare('PRAGMA table_info(laporan)').all();
   const colNames = new Set(laporanCols.map(c => c.name));
+
+  // Add columns for per-level reports (stored in the same laporan table)
+  if (!colNames.has('kategori')) db.exec("ALTER TABLE laporan ADD COLUMN kategori TEXT DEFAULT 'Patroli'");
+  if (!colNames.has('judul')) db.exec('ALTER TABLE laporan ADD COLUMN judul TEXT');
   const userIdCol = laporanCols.find(c => c.name === 'user_id');
   const needsLaporanRebuild = userIdCol && userIdCol.notnull === 1;
 
