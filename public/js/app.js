@@ -573,10 +573,16 @@ document.addEventListener('DOMContentLoaded', async () => {
   let user = Auth.checkAuth();
   if (!user) return;
 
-  // Roles configured for the admin panel must never land on the field dashboard.
-  if (Auth.isAdminPanelUser(user)) {
+  // Roles configured for the admin panel must never land on the field dashboard,
+  // unless they open it explicitly to submit a patrol report (?patrol=1).
+  const patrolMode = new URLSearchParams(window.location.search).get('patrol') === '1';
+  if (Auth.isAdminPanelUser(user) && !patrolMode) {
     window.location.href = Auth.getRedirectUrl('admin.html');
     return;
+  }
+  if (Auth.isAdminPanelUser(user) && patrolMode) {
+    const btn = document.getElementById('btn-panel-admin');
+    if (btn) btn.classList.remove('hidden');
   }
 
   // Trust the token-bound profile, never a stale cached identity from another login.

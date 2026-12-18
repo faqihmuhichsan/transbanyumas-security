@@ -260,6 +260,27 @@ function runSafeMigrations() {
       db.prepare("INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('production_clean_v4', 'true', CURRENT_TIMESTAMP)").run();
     })();
   }
+
+  // One-time sync: enable report viewing & submission for all roles (top-to-bottom synchronization)
+  const syncFlag = db.prepare("SELECT value FROM settings WHERE key = 'sync_access_v1'").get();
+  if (!syncFlag) {
+    console.log('[DB] Sinkronisasi akses laporan untuk semua role...');
+    db.transaction(() => {
+      const row = db.prepare("SELECT value FROM settings WHERE key = 'role_permissions'").get();
+      let parsed = {};
+      try { parsed = (row && row.value) ? JSON.parse(row.value) : {}; } catch { parsed = {}; }
+      for (const key of Object.keys(parsed)) {
+        if (key === 'super_admin') continue;
+        if (!parsed[key] || typeof parsed[key] !== 'object') continue;
+        parsed[key].view_all_reports = true;
+        parsed[key].submit_patrol = true;
+        parsed[key].export_reports = parsed[key].export_reports !== false;
+      }
+      db.prepare("INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('role_permissions', ?, CURRENT_TIMESTAMP)")
+        .run(JSON.stringify(parsed));
+      db.prepare("INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('sync_access_v1', 'true', CURRENT_TIMESTAMP)").run();
+    })();
+  }
 }
 
 module.exports = db;
