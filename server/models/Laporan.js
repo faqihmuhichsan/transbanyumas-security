@@ -64,8 +64,8 @@ const Laporan = {
       params.push(tanggal_selesai);
     }
     if (search) {
-      where += " AND (l.titik LIKE ? OR l.catatan LIKE ? OR COALESCE(u.nama_lengkap, l.petugas_nama, '') LIKE ? OR COALESCE(u.username, l.petugas_username, '') LIKE ?)";
-      params.push(`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`);
+      where += " AND (l.titik LIKE ? OR l.catatan LIKE ? OR COALESCE(l.judul, '') LIKE ? OR COALESCE(l.kategori, '') LIKE ? OR COALESCE(u.nama_lengkap, l.petugas_nama, '') LIKE ? OR COALESCE(u.username, l.petugas_username, '') LIKE ?)";
+      params.push(`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`);
     }
 
     const total = db.prepare(`
@@ -111,7 +111,7 @@ const Laporan = {
         titik, items_cek, status, kondisi, prioritas, catatan,
         gps_lat, gps_lng, gps_akurasi, gps_dilewati, waktu_patroli
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))
     `);
 
     const insertFoto = db.prepare(`
