@@ -62,6 +62,29 @@ CREATE TABLE IF NOT EXISTS foto_laporan (
   FOREIGN KEY (laporan_id) REFERENCES laporan(id) ON DELETE CASCADE
 );
 
+-- Absensi (check-in / check-out shift dengan bukti GPS)
+CREATE TABLE IF NOT EXISTS absensi (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  petugas_nama TEXT,
+  petugas_username TEXT,
+  tanggal TEXT NOT NULL,
+  shift TEXT,
+  koridor TEXT,
+  check_in_at DATETIME,
+  check_in_lat REAL,
+  check_in_lng REAL,
+  check_in_akurasi INTEGER,
+  catatan TEXT,
+  check_out_at DATETIME,
+  check_out_lat REAL,
+  check_out_lng REAL,
+  check_out_akurasi INTEGER,
+  check_out_catatan TEXT,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+);
+
 -- Audit log
 CREATE TABLE IF NOT EXISTS audit_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -90,5 +113,7 @@ CREATE INDEX IF NOT EXISTS idx_laporan_status ON laporan(status);
 CREATE INDEX IF NOT EXISTS idx_laporan_waktu ON laporan(waktu_patroli);
 CREATE INDEX IF NOT EXISTS idx_laporan_created ON laporan(created_at);
 CREATE INDEX IF NOT EXISTS idx_foto_laporan_id ON foto_laporan(laporan_id);
+CREATE INDEX IF NOT EXISTS idx_absensi_user_tanggal ON absensi(user_id, tanggal);
+CREATE INDEX IF NOT EXISTS idx_absensi_tanggal ON absensi(tanggal);
 CREATE INDEX IF NOT EXISTS idx_audit_user_id ON audit_log(user_id);
 CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log(created_at);

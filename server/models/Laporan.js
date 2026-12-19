@@ -30,7 +30,7 @@ const Laporan = {
   /**
    * List laporan with filters and pagination
    */
-  findAll({ page = 1, limit = 20, koridor, shift, status, tanggal_mulai, tanggal_selesai, user_id, search } = {}) {
+  findAll({ page = 1, limit = 20, koridor, shift, status, tindak_lanjut, tanggal_mulai, tanggal_selesai, user_id, search } = {}) {
     const offset = (page - 1) * limit;
     let where = 'WHERE 1=1';
     const params = [];
@@ -46,6 +46,12 @@ const Laporan = {
     if (status) {
       where += ' AND l.status = ?';
       params.push(status);
+    }
+    if (tindak_lanjut === 'open') {
+      where += " AND l.status = 'temuan' AND COALESCE(l.tindak_lanjut_status, 'belum') != 'selesai'";
+    } else if (tindak_lanjut && ['belum', 'proses', 'selesai'].includes(tindak_lanjut)) {
+      where += " AND COALESCE(l.tindak_lanjut_status, 'belum') = ?";
+      params.push(tindak_lanjut);
     }
     if (user_id) {
       where += ' AND l.user_id = ?';
@@ -214,6 +220,12 @@ const Laporan = {
       ORDER BY l.shift
     `).all(...params);
 
+    // Semua temuan yang belum ditindaklanjuti selesai (tanpa filter tanggal/koridor)
+    const temuanBelumTL = db.prepare(`
+      SELECT COUNT(*) as count FROM laporan
+      WHERE status = 'temuan' AND COALESCE(tindak_lanjut_status, 'belum') != 'selesai'
+    `).get().count;
+
     return {
       tanggal: dateFilter,
       total,
@@ -221,9 +233,93 @@ const Laporan = {
       totalLaporan: total,
       aman,
       temuan,
+      temuanBelumTL,
+      temuan_belum_tl: temuanBelumTL,
       securityAktif,
       byKoridor,
       byShift,
+    };
+  },
+
+  /**
+   * Analitik tren: total laporan & temuan per bulan (default 6 bulan terakhir),
+   * rekap koridor, status tindak lanjut temuan, dan prioritas temuan.
+   */
+  getTrends({ months = 6 } = {}) {
+    const count = Math.min(24, Math.max(2, parseInt(months, 10) || 6));
+    const nowWIB = new Date(Date.now() + 7 * 60 * 60 * 1000);
+    const bulanKeys = [];
+    for (let i = count - 1; i >= 0; i--) {
+      const d = new Date(Date.UTC(nowWIB.getUTCFullYear(), nowWIB.getUTCMonth() - i, 1));
+      bulanKeys.push(d.toISOString().slice(0, 7));
+    }
+    const fromYm = bulanKeys[0];
+    const NAMA_BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+    const rows = db.prepare(`
+      SELECT strftime('%Y-%m', waktu_patroli) as ym,
+        COUNT(*) as total,
+        SUM(CASE WHEN status = 'aman' THEN 1 ELSE 0 END) as aman,
+        SUM(CASE WHEN status = 'temuan' THEN 1 ELSE 0 END) as temuan
+      FROM laporan
+      WHERE strftime('%Y-%m', waktu_patroli) >= ?
+      GROUP BY ym
+    `).all(fromYm);
+    const byYm = {};
+    rows.forEach(r => { byYm[r.ym] = r; });
+
+    const monthly = bulanKeys.map(ym => {
+      const [y, m] = ym.split('-').map(Number);
+      const r = byYm[ym] || {};
+      return {
+        bulan: ym,
+        label: `${NAMA_BULAN[m - 1]} ${String(y).slice(-2)}`,
+        total: r.total || 0,
+        aman: r.aman || 0,
+        temuan: r.temuan || 0,
+      };
+    });
+
+    const byKoridor = db.prepare(`
+      SELECT koridor, COUNT(*) as total,
+        SUM(CASE WHEN status = 'aman' THEN 1 ELSE 0 END) as aman,
+        SUM(CASE WHEN status = 'temuan' THEN 1 ELSE 0 END) as temuan
+      FROM laporan
+      WHERE strftime('%Y-%m', waktu_patroli) >= ?
+      GROUP BY koridor
+      ORDER BY total DESC
+    `).all(fromYm);
+
+    const tlRows = db.prepare(`
+      SELECT COALESCE(tindak_lanjut_status, 'belum') as status, COUNT(*) as total
+      FROM laporan WHERE status = 'temuan'
+      GROUP BY status
+    `).all();
+    const tindakLanjut = { belum: 0, proses: 0, selesai: 0 };
+    tlRows.forEach(r => {
+      if (r.status in tindakLanjut) tindakLanjut[r.status] = r.total;
+      else tindakLanjut.belum += r.total;
+    });
+
+    const byPrioritas = db.prepare(`
+      SELECT COALESCE(prioritas, 'Sedang') as prioritas, COUNT(*) as total
+      FROM laporan WHERE status = 'temuan'
+      GROUP BY prioritas
+      ORDER BY total DESC
+    `).all();
+
+    const openFindings = db.prepare(`
+      SELECT COUNT(*) as c FROM laporan
+      WHERE status = 'temuan' AND COALESCE(tindak_lanjut_status, 'belum') != 'selesai'
+    `).get().c;
+
+    return {
+      months: monthly,
+      byKoridor,
+      tindakLanjut,
+      byPrioritas,
+      openFindings,
+      generated_at: new Date().toISOString(),
     };
   },
 

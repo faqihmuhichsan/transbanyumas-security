@@ -148,6 +148,7 @@
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
         </button>
       </div>
+      <p class="text-[10px] text-blue-200/80 font-semibold mt-3 text-center">Security Patrol • Versi <span id="appVersionLabel">4.2.0-prod</span></p>
     </div>
   </aside>
 
@@ -179,6 +180,7 @@
         </div>
 
         <div class="flex items-center gap-2 shrink-0">
+          <span id="connectionBadge" class="hidden sm:inline-block text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">ONLINE</span>
           <button onclick="bukaMenu('profil')" class="inline-flex items-center gap-1.5 bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 px-3 py-2 rounded-xl text-xs font-bold transition">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
             <span>Profil</span>
@@ -199,6 +201,8 @@
             <p id="tanggalHome" class="text-xs md:text-sm font-medium text-slate-600 mt-1"></p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
+            <span class="text-[11px] font-bold bg-slate-200 text-slate-700 px-2.5 py-1.5 rounded-lg" title="Versi aplikasi">v<span id="dashboardVersion">4.2.0-prod</span></span>
+            <button id="btnInstallPwa" onclick="installPwa()" class="hidden text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded-xl shadow-sm">Install Aplikasi</button>
             <button onclick="bukaMenu('riwayat')" class="md:hidden text-xs font-bold bg-blue-50 text-blue-800 border border-blue-200 px-3 py-2 rounded-xl">Riwayat Saya →</button>
             <span class="text-xs md:text-sm font-extrabold bg-white text-slate-900 border border-slate-300 px-3.5 py-2 rounded-xl shadow-sm" id="homeShiftInfo">Shift Pagi • 07:00 - 19:00</span>
           </div>
@@ -232,6 +236,31 @@
             <div class="bg-white rounded-2xl border border-red-200 p-4 flex flex-col justify-center items-center text-center shadow-sm">
               <p id="statTemuan" class="font-extrabold text-2xl md:text-3xl text-red-600">0</p>
               <p class="text-[11px] md:text-xs font-extrabold text-red-700 uppercase mt-1">Ada Temuan</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Antrian Laporan Offline -->
+        <div id="offlineQueueBox" class="hidden mt-5 bg-amber-50 border border-amber-300 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <p class="text-xs font-extrabold text-amber-900 uppercase">Antrian Laporan Offline: <span id="offlineQueueCount">0</span> laporan</p>
+            <p id="offlineQueueStatus" class="text-xs text-amber-800 mt-0.5">Laporan disimpan di perangkat dan dikirim otomatis saat online.</p>
+          </div>
+          <button id="btnSyncOffline" onclick="syncOfflineQueue(true)" class="bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white px-4 py-2.5 rounded-xl text-xs font-extrabold shrink-0">Sinkronkan Sekarang</button>
+        </div>
+
+        <!-- Absensi Shift Hari Ini -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 md:p-5 mt-5 shadow-sm">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <p class="text-xs font-extrabold text-slate-700 uppercase tracking-wider">Absensi Shift Hari Ini</p>
+              <p id="absensiInfo" class="text-sm font-extrabold text-slate-900 mt-1">Memuat absensi...</p>
+              <p id="absensiDetail" class="text-xs text-slate-600 mt-0.5"></p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span id="absensiStatusBadge" class="text-[11px] font-extrabold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">BELUM CHECK-IN</span>
+              <button id="btnCheckIn" onclick="absensiCheckIn(this)" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl text-xs font-extrabold shadow-sm">Check-in GPS</button>
+              <button id="btnCheckOut" onclick="absensiCheckOut(this)" class="hidden bg-[#0F294A] hover:bg-slate-800 text-white px-4 py-2.5 rounded-xl text-xs font-extrabold shadow-sm">Check-out GPS</button>
             </div>
           </div>
         </div>
@@ -958,6 +987,7 @@
   <script src="js/laporan.js?v=20261213"></script>
   <script src="js/rekap.js?v=20261213"></script>
   <script src="js/app.js?v=20261213"></script>
+  <script>if('serviceWorker' in navigator){navigator.serviceWorker.register('/service-worker.js').catch(()=>{});}</script>
 <script>if('serviceWorker' in navigator){navigator.serviceWorker.register('/service-worker.js').catch(()=>{});}</script>
 </body>
 </html>

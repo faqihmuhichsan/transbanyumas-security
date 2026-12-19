@@ -19,6 +19,7 @@ const laporanRoutes = require('./routes/laporan');
 const uploadRoutes = require('./routes/upload');
 const auditRoutes = require('./routes/audit');
 const settingsRoutes = require('./routes/settings');
+const absensiRoutes = require('./routes/absensi');
 
 const app = express();
 const isProd = process.env.NODE_ENV === 'production';
@@ -133,6 +134,7 @@ app.use('/api/laporan', laporanRoutes);
 app.use('/api/upload', uploadRoutes);
 app.use('/api/audit-log', auditRoutes);
 app.use('/api/settings', settingsRoutes);
+app.use('/api/absensi', absensiRoutes);
 
 // Fallback for SPA routing
 app.get('*', (req, res) => {

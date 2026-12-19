@@ -72,7 +72,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         applyRoleUI();
 
         // Stay on the page from the URL hash so a refresh does not jump back to the dashboard.
-        const routablePages = ['dashboard', 'users', 'roles', 'reports', 'stats', 'settings', 'profile'];
+        const routablePages = ['dashboard', 'users', 'roles', 'reports', 'absensi', 'stats', 'settings', 'profile'];
         const hashPage = window.location.hash.replace(/^#/, '');
         const initialPage = routablePages.includes(hashPage) ? hashPage : 'dashboard';
         navigateTo(initialPage);
@@ -355,7 +355,8 @@ function navigateTo(page) {
         users: AdminState.isSuperAdmin ? 'Kelola User & Role' : 'Data Petugas Security',
         roles: 'Matriks Hak Akses Role',
         reports: 'Semua Laporan & Bukti Patroli',
-        stats: 'Statistik & Rekapitulasi Bulanan',
+        absensi: 'Absensi Shift Security',
+        stats: 'Statistik, Rekapitulasi & Analitik Tren',
         settings: 'Pengaturan Sistem & Kebijakan Privasi',
         profile: 'Profil Akun & Ubah Kata Sandi',
     };
@@ -375,7 +376,8 @@ function loadPageData(page) {
             loadRolePermissions().then(loadRolePermissionsUI);
             break;
         case 'reports': loadReports(); break;
-            case 'stats': loadStats(); break;
+        case 'absensi': loadAbsensi(); break;
+        case 'stats': loadStats(); break;
         case 'settings': loadSettings(); break;
         case 'profile': loadAdminProfile(); break;
     }
@@ -978,16 +980,28 @@ function renderGpsCell(r) {
 // ============================================================
 async function loadDashboard() {
     try {
-        const [statsResult, usersResult] = await Promise.allSettled([
+        const [statsResult, usersResult, absensiResult] = await Promise.allSettled([
             apiCall('GET', '/api/laporan/stats/today'),
             apiCall('GET', '/api/users'),
+            apiCall('GET', '/api/absensi/stats/today'),
         ]);
 
         if (statsResult.status === 'fulfilled' && statsResult.value) {
             const stats = statsResult.value.data || statsResult.value;
-            document.getElementById('stat-laporan-today').textContent = stats.totalLaporan ?? stats.total_hari_ini ?? stats.total ?? 0;
-            document.getElementById('stat-temuan-today').textContent = stats.temuan ?? 0;
-            document.getElementById('stat-security-aktif').textContent = stats.securityAktif ?? stats.aktif ?? 0;
+            const openEl = document.getElementById('stat-laporan-today');
+            if (openEl) openEl.textContent = stats.totalLaporan ?? stats.total_hari_ini ?? stats.total ?? 0;
+            const temuanEl = document.getElementById('stat-temuan-today');
+            if (temuanEl) temuanEl.textContent = stats.temuan ?? 0;
+            const aktifEl = document.getElementById('stat-security-aktif');
+            if (aktifEl) aktifEl.textContent = stats.securityAktif ?? stats.aktif ?? 0;
+            const openTlEl = document.getElementById('stat-temuan-open');
+            if (openTlEl) openTlEl.textContent = stats.temuanBelumTL ?? stats.temuan_belum_tl ?? 0;
+        }
+
+        if (absensiResult.status === 'fulfilled' && absensiResult.value) {
+            const ab = absensiResult.value.data || absensiResult.value || {};
+            const hadirEl = document.getElementById('stat-hadir-today');
+            if (hadirEl) hadirEl.textContent = ab.hadir ?? 0;
         }
 
         if (usersResult.status === 'fulfilled' && usersResult.value) {
@@ -1892,6 +1906,7 @@ function canDeleteReports() {
 function filterReports() {
     const koridor = document.getElementById('report-koridor-filter')?.value || '';
     const status = document.getElementById('report-status-filter')?.value || '';
+    const tindakLanjut = document.getElementById('report-tl-filter')?.value || '';
     const petugas = document.getElementById('report-petugas-filter')?.value || '';
     const dateFrom = document.getElementById('report-date-from')?.value || '';
     const dateTo = document.getElementById('report-date-to')?.value || '';
@@ -1900,6 +1915,8 @@ function filterReports() {
         let match = true;
         if (koridor) match = match && (r.koridor || '').includes(koridor);
         if (status) match = match && r.status === status;
+        if (tindakLanjut === 'open') match = match && r.status === 'temuan' && (r.tindak_lanjut_status || 'belum') !== 'selesai';
+        else if (tindakLanjut) match = match && r.status === 'temuan' && (r.tindak_lanjut_status || 'belum') === tindakLanjut;
         if (petugas) {
             const reporter = getReportReporter(r);
             match = match && (
@@ -2369,11 +2386,14 @@ async function loadStats() {
     const [tahun, blnNum] = bulan.split('-');
 
     try {
-        const [statsRes, reportsRes, usersRes] = await Promise.all([
+        const [statsRes, reportsRes, usersRes, trendRes] = await Promise.all([
             apiCall('GET', '/api/laporan/stats/monthly', { bulan: blnNum, tahun }),
             apiCall('GET', '/api/laporan', { limit: 200 }),
             apiCall('GET', '/api/users', { limit: 200 }),
+            apiCall('GET', '/api/laporan/stats/trend', { months: 6 }),
         ]);
+
+        if (trendRes) renderTrendChart(trendRes.data || trendRes);
 
         const stats = statsRes?.data || {};
         if (usersRes?.data) AdminState.users = usersRes.data;
@@ -2400,6 +2420,131 @@ async function loadStats() {
         renderStatsPhotoGallery(monthReports);
     } catch (err) {
         console.error('Load stats error:', err);
+    }
+}
+
+function renderTrendChart(trend) {
+    const box = document.getElementById('stats-trend-chart');
+    const sum = document.getElementById('stats-trend-summary');
+    if (!box || !sum) return;
+    const months = Array.isArray(trend?.months) ? trend.months : [];
+    const max = Math.max(1, ...months.map(m => Number(m.total) || 0));
+
+    box.innerHTML = months.length ? months.map(m => {
+        const total = Number(m.total) || 0;
+        const aman = Number(m.aman) || 0;
+        const temuan = Number(m.temuan) || 0;
+        const barH = total ? Math.max(8, Math.round((total / max) * 110)) : 0;
+        const amanH = total ? Math.round((barH * aman) / total) : 0;
+        const temuanH = total ? Math.max(0, barH - amanH) : 0;
+        return `
+            <div class="flex flex-col items-center flex-1 min-w-[56px]">
+                <span class="text-[11px] font-extrabold text-slate-700 mb-1">${total}</span>
+                <div class="w-full max-w-[44px] flex flex-col justify-end" style="height:120px">
+                    ${total
+                        ? `<div class="w-full flex flex-col overflow-hidden rounded-t-lg">
+                            ${amanH ? `<div class="bg-emerald-500 w-full" style="height:${amanH}px"></div>` : ''}
+                            ${temuanH ? `<div class="bg-red-500 w-full" style="height:${temuanH}px"></div>` : ''}
+                          </div>`
+                        : '<div class="bg-slate-200 w-full rounded-lg" style="height:4px"></div>'}
+                </div>
+                <span class="text-[11px] font-bold text-slate-500 mt-1.5 whitespace-nowrap">${escapeHtml(m.label || m.bulan || '')}</span>
+            </div>`;
+    }).join('') : '<p class="text-slate-400 text-sm mx-auto">Belum ada data tren.</p>';
+
+    const tl = trend?.tindakLanjut || {};
+    const totalTemuan = (Number(tl.belum) || 0) + (Number(tl.proses) || 0) + (Number(tl.selesai) || 0);
+    const topKor = (trend?.byKoridor || [])[0];
+    sum.innerHTML = `
+        <div class="bg-red-50 border border-red-200 rounded-xl p-3">
+            <p class="text-[11px] font-bold text-red-700 uppercase">Temuan Belum Selesai</p>
+            <p class="text-xl font-extrabold text-red-700 mt-0.5">${Number(trend?.openFindings) || 0}</p>
+            <p class="text-[11px] text-red-700 mt-0.5">Belum: ${Number(tl.belum) || 0} • Proses: ${Number(tl.proses) || 0} • Selesai: ${Number(tl.selesai) || 0}</p>
+        </div>
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+            <p class="text-[11px] font-bold text-slate-600 uppercase">Total Temuan Tercatat</p>
+            <p class="text-xl font-extrabold text-slate-900 mt-0.5">${totalTemuan}</p>
+            <p class="text-[11px] text-slate-500 mt-0.5">Semua periode data</p>
+        </div>
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+            <p class="text-[11px] font-bold text-slate-600 uppercase">Koridor Tersibuk (6 Bulan)</p>
+            <p class="text-sm font-extrabold text-slate-900 mt-1 truncate">${topKor ? escapeHtml(topKor.koridor || '-') : '-'}</p>
+            <p class="text-[11px] text-slate-500 mt-0.5">${topKor ? `${Number(topKor.total) || 0} laporan • ${Number(topKor.temuan) || 0} temuan` : 'Belum ada data'}</p>
+        </div>`;
+}
+
+function bukaTemuanBelumTL() {
+    const statusEl = document.getElementById('report-status-filter');
+    const tlEl = document.getElementById('report-tl-filter');
+    if (statusEl) statusEl.value = 'temuan';
+    if (tlEl) tlEl.value = 'open';
+    navigateTo('reports');
+}
+
+function todayWibStr() {
+    return new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+async function loadAbsensi() {
+    const tbody = document.getElementById('absensi-table-body');
+    if (!tbody) return;
+    const fromEl = document.getElementById('absensi-date-from');
+    const toEl = document.getElementById('absensi-date-to');
+    if (fromEl && !fromEl.value) fromEl.value = todayWibStr();
+    if (toEl && !toEl.value) toEl.value = todayWibStr();
+
+    tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-8 text-center text-slate-400">Memuat data absensi...</td></tr>';
+    try {
+        const res = await apiCall('GET', '/api/absensi', {
+            tanggal_mulai: fromEl?.value || '',
+            tanggal_selesai: toEl?.value || '',
+            limit: 300,
+        });
+        const list = Array.isArray(res?.data) ? res.data : [];
+        const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+        setTxt('absensi-stat-hadir', list.length);
+        setTxt('absensi-stat-aktif', list.filter(a => !a.check_out_at).length);
+        setTxt('absensi-stat-selesai', list.filter(a => a.check_out_at).length);
+
+        if (!list.length) {
+            tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-8 text-center text-slate-400">Belum ada data absensi pada periode ini.</td></tr>';
+            return;
+        }
+
+        const gpsLink = (lat, lng) => (lat && lng)
+            ? `<a href="https://www.google.com/maps?q=${lat},${lng}" target="_blank" class="text-emerald-700 underline font-bold">${Number(lat).toFixed(4)}, ${Number(lng).toFixed(4)}</a>`
+            : '<span class="text-slate-400">Tanpa GPS</span>';
+
+        tbody.innerHTML = list.map(a => {
+            const nama = a.nama_lengkap || a.petugas_nama || 'Petugas';
+            const selesai = !!a.check_out_at;
+            return `
+                <tr class="border-t border-slate-100 hover:bg-slate-50">
+                    <td class="px-4 py-3 text-xs font-bold text-slate-800 whitespace-nowrap">${escapeHtml(a.tanggal || '-')}</td>
+                    <td class="px-4 py-3">
+                        <p class="text-sm font-bold text-slate-900">${escapeHtml(nama)}</p>
+                        <p class="text-[11px] text-slate-500">@${escapeHtml(a.username || a.petugas_username || '-')}${a.no_id_karyawan ? ` • ID ${escapeHtml(a.no_id_karyawan)}` : ''}</p>
+                    </td>
+                    <td class="px-4 py-3 text-xs text-slate-700">
+                        <p class="font-bold">Shift ${escapeHtml(a.shift || '-')}</p>
+                        <p class="text-slate-500">${escapeHtml(a.koridor || '-')}</p>
+                    </td>
+                    <td class="px-4 py-3 text-xs text-slate-700">
+                        <p class="font-bold">${a.check_in_at ? formatDateTime(a.check_in_at) : '-'}</p>
+                        <p class="text-[11px]">${gpsLink(a.check_in_lat, a.check_in_lng)}</p>
+                    </td>
+                    <td class="px-4 py-3 text-xs text-slate-700">
+                        <p class="font-bold">${a.check_out_at ? formatDateTime(a.check_out_at) : '-'}</p>
+                        <p class="text-[11px]">${a.check_out_at ? gpsLink(a.check_out_lat, a.check_out_lng) : '<span class="text-slate-400">Belum check-out</span>'}</p>
+                    </td>
+                    <td class="px-4 py-3">
+                        <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${selesai ? 'bg-blue-100 text-blue-700' : 'bg-emerald-100 text-emerald-700'}">${selesai ? 'SELESAI' : 'BERTUGAS'}</span>
+                    </td>
+                </tr>`;
+        }).join('');
+    } catch (err) {
+        tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-8 text-center text-red-500">Gagal memuat data absensi</td></tr>';
+        showToast(err?.message || 'Gagal memuat data absensi', 'error');
     }
 }
 
@@ -2640,7 +2785,7 @@ async function loadSettings() {
         ]);
 
         const info = sysRes?.data || {};
-        document.getElementById('sys-version').textContent = info.version || '4.1.0-prod';
+        document.getElementById('sys-version').textContent = info.version || '4.2.0-prod';
         const envEl = document.getElementById('sys-env');
         if (envEl) envEl.textContent = (info.node_env || 'production').toUpperCase();
         document.getElementById('sys-database').textContent = info.database || 'SQLite';

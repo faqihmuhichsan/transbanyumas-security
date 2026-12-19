@@ -97,6 +97,10 @@ const createLaporanRules = [
   body('gps_akurasi')
     .optional({ values: 'falsy' })
     .isFloat({ min: 0 }).withMessage('Akurasi GPS tidak valid.'),
+  body('waktu_patroli')
+    .optional({ values: 'falsy' })
+    .trim()
+    .isLength({ max: 40 }).withMessage('Waktu patroli tidak valid.'),
   body('items_cek')
     .optional(),
   body('fotos')

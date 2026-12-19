@@ -622,7 +622,7 @@ const DemoStore = {
       return {
         success: true,
         data: {
-          version: '4.1.0-prod',
+          version: '4.2.0-prod',
           node_env: 'production',
           database: 'LocalStorage Production Sync',
           dbSize: `${Math.round((JSON.stringify(reports).length + JSON.stringify(audits).length) / 1024)} KB`,
@@ -835,6 +835,116 @@ const DemoStore = {
       }
     }
 
+    // Absensi (check-in / check-out shift GPS) - offline demo store
+    if (pathOnly.startsWith('/api/absensi')) {
+      const KEY = 'tb_prod_absensi_v4';
+      const todayWib = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+      let rows = this.read(KEY, []);
+      const idMatch = pathOnly.match(/\/api\/absensi\/(\d+)/);
+      const targetId = idMatch ? parseInt(idMatch[1], 10) : null;
+      const fmtWib = (iso) => {
+        const d = new Date(iso);
+        return d.toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'long', year: 'numeric' }) + ' • ' +
+          d.toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' }) + ' WIB';
+      };
+      if (pathOnly.endsWith('/api/absensi/today') && method === 'GET') {
+        const found = rows.filter(r => r.user_id === user.id && r.tanggal === todayWib).sort((a, b) => b.id - a.id)[0] || null;
+        return { success: true, data: found, tanggal: todayWib };
+      }
+      if (pathOnly.endsWith('/api/absensi/stats/today')) {
+        const t = rows.filter(r => r.tanggal === todayWib);
+        return { success: true, data: { tanggal: todayWib, hadir: t.length, selesai: t.filter(r => r.check_out_at).length, aktif: t.filter(r => !r.check_out_at).length } };
+      }
+      if (pathOnly.endsWith('/check-in') && method === 'POST') {
+        const existing = rows.find(r => r.user_id === user.id && r.tanggal === todayWib);
+        if (existing) throw new Error(existing.check_out_at ? 'Absensi hari ini sudah selesai.' : 'Anda sudah check-in hari ini.');
+        const nextId = rows.reduce((m, x) => Math.max(m, Number(x.id) || 0), 0) + 1;
+        const rec = {
+          id: nextId, user_id: user.id, petugas_nama: user.nama_lengkap || user.username,
+          petugas_username: user.username, nama_lengkap: user.nama_lengkap || user.username, username: user.username,
+          tanggal: todayWib, shift: body.shift || 'Pagi', koridor: body.koridor || user.koridor_default || null,
+          check_in_at: new Date().toISOString(), check_in_lat: body.gps_lat || null, check_in_lng: body.gps_lng || null,
+          check_in_akurasi: body.gps_akurasi || null, catatan: body.catatan || null, check_out_at: null,
+        };
+        rows.unshift(rec);
+        this.write(KEY, rows);
+        this.addAudit(user, 'CHECK_IN_ABSENSI', { shift: rec.shift, koridor: rec.koridor });
+        return { success: true, message: 'Check-in berhasil disimpan.', data: rec };
+      }
+      if (pathOnly.endsWith('/check-out') && method === 'PUT' && targetId) {
+        const idx = rows.findIndex(r => r.id === targetId);
+        if (idx === -1) throw new Error('Data absensi tidak ditemukan.');
+        if (rows[idx].check_out_at) throw new Error('Absensi ini sudah check-out.');
+        rows[idx] = {
+          ...rows[idx], check_out_at: new Date().toISOString(),
+          check_out_lat: body.gps_lat || null, check_out_lng: body.gps_lng || null,
+          check_out_akurasi: body.gps_akurasi || null, check_out_catatan: body.catatan || null,
+        };
+        this.write(KEY, rows);
+        this.addAudit(user, 'CHECK_OUT_ABSENSI', { id: targetId });
+        return { success: true, message: 'Check-out berhasil disimpan.', data: rows[idx] };
+      }
+      if (pathOnly === '/api/absensi' && method === 'GET') {
+        if (!this.hasPerm(user, 'view_all_reports')) throw new Error('Akses ditolak.');
+        let list = rows.slice();
+        const dari = params.get('tanggal_mulai');
+        const sampai = params.get('tanggal_selesai');
+        const uid = params.get('user_id');
+        const search = (params.get('search') || '').toLowerCase();
+        if (dari) list = list.filter(r => r.tanggal >= dari);
+        if (sampai) list = list.filter(r => r.tanggal <= sampai);
+        if (uid) list = list.filter(r => String(r.user_id) === String(uid));
+        if (search) list = list.filter(r => ((r.nama_lengkap || '') + ' ' + (r.username || '') + ' ' + (r.koridor || '')).toLowerCase().includes(search));
+        list.sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || '') || (b.id - a.id));
+        return { success: true, data: list, total: list.length, totalPages: 1, tanggal_hari_ini: todayWib };
+      }
+      return { success: true, message: 'Berhasil' };
+    }
+
+    // Laporan stats trend (analitik 6 bulan)
+    if (pathOnly.endsWith('/api/laporan/stats/trend')) {
+      const reports = this.read(this.KEYS.REPORTS, []);
+      const n = Math.min(24, Math.max(2, parseInt(params.get('months') || '6', 10) || 6));
+      const nowWib = new Date(Date.now() + 7 * 3600 * 1000);
+      const names = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+      const keys = [];
+      for (let i = n - 1; i >= 0; i--) {
+        const d = new Date(Date.UTC(nowWib.getUTCFullYear(), nowWib.getUTCMonth() - i, 1));
+        keys.push(d.toISOString().slice(0, 7));
+      }
+      const fromYm = keys[0];
+      const monthly = keys.map(ym => {
+        const list = reports.filter(r => (r.waktu_patroli || r.created_at || '').slice(0, 7) === ym);
+        const [y, m] = ym.split('-').map(Number);
+        return {
+          bulan: ym, label: `${names[m - 1]} ${String(y).slice(-2)}`,
+          total: list.length, aman: list.filter(r => r.status === 'aman').length, temuan: list.filter(r => r.status === 'temuan').length,
+        };
+      });
+      const period = reports.filter(r => (r.waktu_patroli || r.created_at || '').slice(0, 7) >= fromYm);
+      const korMap = {};
+      period.forEach(r => {
+        const k = r.koridor || 'Lainnya';
+        if (!korMap[k]) korMap[k] = { koridor: k, total: 0, aman: 0, temuan: 0 };
+        korMap[k].total++; if (r.status === 'aman') korMap[k].aman++; else korMap[k].temuan++;
+      });
+      const findings = reports.filter(r => r.status === 'temuan');
+      const tl = { belum: 0, proses: 0, selesai: 0 };
+      findings.forEach(r => { const s = r.tindak_lanjut_status || 'belum'; tl[s in tl ? s : 'belum']++; });
+      const priMap = {};
+      findings.forEach(r => { const p = r.prioritas || 'Sedang'; priMap[p] = (priMap[p] || 0) + 1; });
+      return {
+        success: true,
+        data: {
+          months: monthly,
+          byKoridor: Object.values(korMap).sort((a, b) => b.total - a.total),
+          tindakLanjut: tl,
+          byPrioritas: Object.entries(priMap).map(([prioritas, total]) => ({ prioritas, total })).sort((a, b) => b.total - a.total),
+          openFindings: findings.filter(r => (r.tindak_lanjut_status || 'belum') !== 'selesai').length,
+        },
+      };
+    }
+
     // Laporan stats today
     if (pathOnly.endsWith('/api/laporan/stats/today')) {
       const reports = this.read(this.KEYS.REPORTS, []);
@@ -847,7 +957,10 @@ const DemoStore = {
       const securityAktif = users.filter(u => u.is_active !== 0 && this.getRoleConfig(u.role).dashboard_type !== 'admin_panel').length;
       return {
         success: true,
-        data: { totalLaporan: todayReports.length, total_hari_ini: todayReports.length, total: todayReports.length, aman, temuan, securityAktif, aktif: securityAktif },
+        data: (() => {
+          const belumTL = reports.filter(r => r.status === 'temuan' && (r.tindak_lanjut_status || 'belum') !== 'selesai').length;
+          return { totalLaporan: todayReports.length, total_hari_ini: todayReports.length, total: todayReports.length, aman, temuan, temuanBelumTL: belumTL, temuan_belum_tl: belumTL, securityAktif, aktif: securityAktif };
+        })(),
       };
     }
 
@@ -919,6 +1032,7 @@ const DemoStore = {
         }
         const kor = params.get('koridor');
         const st = params.get('status');
+        const tlFilter = params.get('tindak_lanjut');
         const uid = params.get('user_id') || params.get('petugas');
         const tglDari = params.get('tanggal_mulai') || params.get('tanggalDari');
         const tglSampai = params.get('tanggal_selesai') || params.get('tanggalSampai');
@@ -926,6 +1040,8 @@ const DemoStore = {
 
         if (kor) list = list.filter(r => (r.koridor || '').includes(kor));
         if (st) list = list.filter(r => r.status === st);
+        if (tlFilter === 'open') list = list.filter(r => r.status === 'temuan' && (r.tindak_lanjut_status || 'belum') !== 'selesai');
+        else if (tlFilter) list = list.filter(r => (r.tindak_lanjut_status || 'belum') === tlFilter);
         if (uid) list = list.filter(r => String(r.user_id) === String(uid) || r.username === uid || r.nama_lengkap === uid);
         if (tglDari) list = list.filter(r => (r.waktu_patroli || '').slice(0, 10) >= tglDari);
         if (tglSampai) list = list.filter(r => (r.waktu_patroli || '').slice(0, 10) <= tglSampai);
@@ -1141,15 +1257,17 @@ const API = {
       const isGenuineNetworkError = !err.status && (
         err.name === 'TypeError' ||
         err.message === 'Failed to fetch' ||
-        (err.message && err.message.includes('NetworkError'))
+        (err.message && err.message.includes('NetworkError')) ||
+        err.message === 'Load failed'
       );
 
-      if (isGenuineNetworkError && !endpoint.includes('/api/auth/login')) {
-        return DemoStore.handleRequest(endpoint, options, this.getUser());
-      }
       if (isGenuineNetworkError) {
         const netErr = new Error('Koneksi ke server gagal. Pastikan server berjalan atau coba lagi.');
         netErr.isNetworkError = true;
+        // noFallback dipakai antrian laporan offline: jangan simpan diam-diam ke localStorage.
+        if (!options.noFallback && !endpoint.includes('/api/auth/login')) {
+          return DemoStore.handleRequest(endpoint, options, this.getUser());
+        }
         throw netErr;
       }
       throw err;
@@ -1196,6 +1314,8 @@ const API = {
     getAll(params = {}) { return API.get('/api/laporan', params); },
     getById(id) { return API.request(`/api/laporan/${id}`); },
     create(data) { return API.request('/api/laporan', { method: 'POST', body: JSON.stringify(data) }); },
+    createDirect(data) { return API.request('/api/laporan', { method: 'POST', body: JSON.stringify(data), noFallback: true }); },
+    getTrends(months = 6) { return API.get('/api/laporan/stats/trend', { months }); },
     updateTindakLanjut(id, data) { return API.request(`/api/laporan/${id}/tindak-lanjut`, { method: 'PUT', body: JSON.stringify(data) }); },
     delete(id) { return API.request(`/api/laporan/${id}`, { method: 'DELETE' }); },
     getStatsToday(koridor) { return API.request(`/api/laporan/stats/today${koridor ? `?koridor=${encodeURIComponent(koridor)}` : ''}`); },
@@ -1209,6 +1329,15 @@ const API = {
 
   upload: {
     photos(formData) { return API.request('/api/upload', { method: 'POST', body: formData }); },
+    photosDirect(formData) { return API.request('/api/upload', { method: 'POST', body: formData, noFallback: true }); },
+  },
+
+  absensi: {
+    getToday() { return API.request('/api/absensi/today'); },
+    getStatsToday() { return API.request('/api/absensi/stats/today'); },
+    checkIn(data) { return API.request('/api/absensi/check-in', { method: 'POST', body: JSON.stringify(data) }); },
+    checkOut(id, data) { return API.request(`/api/absensi/${id}/check-out`, { method: 'PUT', body: JSON.stringify(data || {}) }); },
+    getAll(params = {}) { return API.get('/api/absensi', params); },
   },
 
   users: {

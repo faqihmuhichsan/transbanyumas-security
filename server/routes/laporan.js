@@ -25,6 +25,15 @@ router.get('/stats/today', (req, res) => {
 });
 
 /**
+ * GET /api/laporan/stats/trend
+ * Analitik tren beberapa bulan terakhir
+ */
+router.get('/stats/trend', (req, res) => {
+  const trend = Laporan.getTrends({ months: req.query.months || 6 });
+  res.json({ success: true, data: trend });
+});
+
+/**
  * GET /api/laporan/stats/monthly
  */
 router.get('/stats/monthly', (req, res) => {
@@ -99,7 +108,7 @@ router.get('/export/csv', requirePermission('export_reports'), (req, res) => {
  */
 router.get('/', (req, res) => {
   const {
-    page = 1, limit = 50, koridor, shift, status,
+    page = 1, limit = 50, koridor, shift, status, tindak_lanjut,
     tanggal_mulai, tanggalDari, tanggal_selesai, tanggalSampai,
     user_id, petugas, search,
   } = req.query;
@@ -117,6 +126,7 @@ router.get('/', (req, res) => {
     koridor,
     shift,
     status,
+    tindak_lanjut,
     tanggal_mulai: tanggal_mulai || tanggalDari,
     tanggal_selesai: tanggal_selesai || tanggalSampai,
     user_id: filteredUserId,

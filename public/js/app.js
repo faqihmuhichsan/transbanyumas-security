@@ -23,6 +23,10 @@ const WARNA_KORIDOR = {
   'Kantor Pusat': 'bg-[#0F294A]',
 };
 
+const APP_VERSION_LABEL = '4.2.0-prod';
+let absensiHariIni = null;
+let pwaInstallPrompt = null;
+
 let shift = (new Date().getHours() >= 7 && new Date().getHours() < 19) ? 'Pagi' : 'Malam';
 let koridorAktif = 'Koridor I';
 let statusLaporan = 'aman';
@@ -296,6 +300,170 @@ function setPrioritas(p, btn) {
   if (btn) btn.classList.add('on');
 }
 
+// ============================================================
+// ABSENSI SHIFT (CHECK-IN / CHECK-OUT GPS)
+// ============================================================
+function ambilLokasiGPS(timeout = 8000) {
+  return new Promise((resolve) => {
+    if (!navigator.geolocation) return resolve(null);
+    const ok = (pos) => resolve({
+      lat: pos.coords.latitude,
+      lng: pos.coords.longitude,
+      akurasi: Math.round(pos.coords.accuracy || 0),
+    });
+    navigator.geolocation.getCurrentPosition(
+      ok,
+      () => navigator.geolocation.getCurrentPosition(ok, () => resolve(null), { enableHighAccuracy: false, timeout: 7000, maximumAge: 120000 }),
+      { enableHighAccuracy: true, timeout, maximumAge: 60000 }
+    );
+  });
+}
+
+function formatKoordinat(lat, lng, akurasi) {
+  if (lat === null || lat === undefined || !Number(lat)) return 'Tanpa GPS';
+  return `${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)} (±${Math.round(akurasi || 0)}m)`;
+}
+
+function renderAbsensiUI() {
+  const info = document.getElementById('absensiInfo');
+  const detail = document.getElementById('absensiDetail');
+  const badge = document.getElementById('absensiStatusBadge');
+  const btnIn = document.getElementById('btnCheckIn');
+  const btnOut = document.getElementById('btnCheckOut');
+  if (!info || !badge) return;
+  const rec = absensiHariIni;
+
+  if (!rec) {
+    badge.textContent = 'BELUM CHECK-IN';
+    badge.className = 'text-[11px] font-extrabold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600';
+    info.textContent = 'Silakan check-in sebelum memulai patroli.';
+    if (detail) detail.textContent = '';
+    if (btnIn) btnIn.classList.remove('hidden');
+    if (btnOut) btnOut.classList.add('hidden');
+    return;
+  }
+
+  if (!rec.check_out_at) {
+    badge.textContent = 'SEDANG BERTUGAS';
+    badge.className = 'text-[11px] font-extrabold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800';
+    info.textContent = `Check-in ${formatWaktu(rec.check_in_at)} • Shift ${rec.shift || '-'}`;
+    if (detail) detail.textContent = `Lokasi check-in: ${formatKoordinat(rec.check_in_lat, rec.check_in_lng, rec.check_in_akurasi)}`;
+    if (btnIn) btnIn.classList.add('hidden');
+    if (btnOut) btnOut.classList.remove('hidden');
+    return;
+  }
+
+  badge.textContent = 'SELESAI';
+  badge.className = 'text-[11px] font-extrabold px-2.5 py-1 rounded-full bg-blue-100 text-blue-800';
+  info.textContent = `Check-in ${formatWaktu(rec.check_in_at)} → Check-out ${formatWaktu(rec.check_out_at)}`;
+  if (detail) {
+    detail.textContent = `Shift ${rec.shift || '-'} • Check-in: ${formatKoordinat(rec.check_in_lat, rec.check_in_lng, rec.check_in_akurasi)} • Check-out: ${formatKoordinat(rec.check_out_lat, rec.check_out_lng, rec.check_out_akurasi)}`;
+  }
+  if (btnIn) btnIn.classList.add('hidden');
+  if (btnOut) btnOut.classList.add('hidden');
+}
+
+async function renderAbsensiHariIni() {
+  try {
+    const res = await API.absensi.getToday();
+    absensiHariIni = res?.data || null;
+  } catch {
+    // Biarkan status terakhir tetap tampil saat offline.
+  }
+  renderAbsensiUI();
+}
+
+async function ambilGpsAbsensi(aksi) {
+  showToast('Mengambil titik lokasi GPS...', 'info', 2500);
+  let loc = await ambilLokasiGPS();
+  if (loc) return loc;
+  const lanjut = await showConfirm(
+    `${aksi} tanpa GPS?`,
+    'Lokasi GPS tidak tersedia atau izin ditolak. Absensi tetap bisa disimpan tanpa koordinat GPS. Lanjutkan?',
+    'warn'
+  );
+  return lanjut ? { lat: null, lng: null, akurasi: null } : null;
+}
+
+async function absensiCheckIn(btn) {
+  if (navigator.onLine === false) { showToast('Check-in butuh koneksi internet.', 'warn'); return; }
+  const ya = await showConfirm('Check-in Shift Sekarang?', `Simpan kehadiran Shift ${shift} di ${koridorAktif} dengan bukti lokasi GPS?`, 'ok');
+  if (!ya) return;
+  showLoading(btn, 'Mengambil GPS...');
+  try {
+    const loc = await ambilGpsAbsensi('Check-in');
+    if (!loc) return;
+    const res = await API.absensi.checkIn({
+      shift,
+      koridor: koridorAktif,
+      gps_lat: loc.lat,
+      gps_lng: loc.lng,
+      gps_akurasi: loc.akurasi,
+    });
+    absensiHariIni = res?.data || null;
+    renderAbsensiUI();
+    showToast('Check-in berhasil disimpan.', 'ok');
+  } catch (err) {
+    showToast(err.message || 'Gagal check-in.', 'err', 5000);
+    renderAbsensiHariIni();
+  } finally {
+    hideLoading(btn);
+  }
+}
+
+async function absensiCheckOut(btn) {
+  if (navigator.onLine === false) { showToast('Check-out butuh koneksi internet.', 'warn'); return; }
+  if (!absensiHariIni || !absensiHariIni.id) { showToast('Data check-in hari ini belum ditemukan.', 'warn'); return; }
+  const ya = await showConfirm('Check-out Shift Sekarang?', 'Simpan waktu selesai shift beserta bukti lokasi GPS?', 'ok');
+  if (!ya) return;
+  showLoading(btn, 'Mengambil GPS...');
+  try {
+    const loc = await ambilGpsAbsensi('Check-out');
+    if (!loc) return;
+    const res = await API.absensi.checkOut(absensiHariIni.id, {
+      gps_lat: loc.lat,
+      gps_lng: loc.lng,
+      gps_akurasi: loc.akurasi,
+    });
+    absensiHariIni = res?.data || absensiHariIni;
+    renderAbsensiUI();
+    showToast('Check-out berhasil disimpan.', 'ok');
+  } catch (err) {
+    showToast(err.message || 'Gagal check-out.', 'err', 5000);
+    renderAbsensiHariIni();
+  } finally {
+    hideLoading(btn);
+  }
+}
+
+// ============================================================
+// INSTALL PWA (Tambah ke Layar Utama)
+// ============================================================
+function installPwa() {
+  if (!pwaInstallPrompt) {
+    showToast('Buka menu browser lalu pilih "Install aplikasi" atau "Tambahkan ke layar utama".', 'info', 5000);
+    return;
+  }
+  pwaInstallPrompt.prompt();
+  pwaInstallPrompt.userChoice.finally(() => {
+    pwaInstallPrompt = null;
+    const btn = document.getElementById('btnInstallPwa');
+    if (btn) btn.classList.add('hidden');
+  });
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  pwaInstallPrompt = e;
+  const btn = document.getElementById('btnInstallPwa');
+  if (btn) btn.classList.remove('hidden');
+});
+window.addEventListener('appinstalled', () => {
+  const btn = document.getElementById('btnInstallPwa');
+  if (btn) btn.classList.add('hidden');
+  showToast('Aplikasi Security Patrol berhasil dipasang di perangkat.', 'ok');
+});
+
 async function renderHome() {
   const user = API.getUser();
   if (user) {
@@ -308,6 +476,10 @@ async function renderHome() {
 
   document.getElementById('tanggalHome').textContent = tanggalIndo();
   updateShiftUI();
+  const verEls = ['dashboardVersion', 'appVersionLabel'];
+  verEls.forEach(id => { const el = document.getElementById(id); if (el) el.textContent = APP_VERSION_LABEL; });
+  renderAbsensiHariIni();
+  if (typeof window.renderOfflineQueueUI === 'function') window.renderOfflineQueueUI();
 
   try {
     const res = await API.laporan.getStatsToday();
@@ -568,6 +740,11 @@ window.simpanProfilPetugas = simpanProfilPetugas;
 window.simpanGantiPassword = simpanGantiPassword;
 window.bukaKebijakanPrivasiProfil = bukaKebijakanPrivasiProfil;
 window.handleLogout = handleLogout;
+window.absensiCheckIn = absensiCheckIn;
+window.absensiCheckOut = absensiCheckOut;
+window.renderAbsensiHariIni = renderAbsensiHariIni;
+window.installPwa = installPwa;
+window.APP_VERSION_LABEL = APP_VERSION_LABEL;
 
 document.addEventListener('DOMContentLoaded', async () => {
   let user = Auth.checkAuth();

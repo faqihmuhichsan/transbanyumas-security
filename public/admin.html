@@ -146,6 +146,11 @@
                     </button>
                 </li>
                 <li data-perm="view_all_reports">
+                    <button onclick="navigateTo('absensi')" data-nav="absensi" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors hover:bg-sidebar-hover text-slate-300 hover:text-white">
+                        <span>Absensi Shift</span>
+                    </button>
+                </li>
+                <li data-perm="view_all_reports">
                     <button onclick="navigateTo('stats')" data-nav="stats" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors hover:bg-sidebar-hover text-slate-300 hover:text-white">
                         <span>Statistik & Rekap</span>
                     </button>
@@ -265,7 +270,7 @@
                 </div>
 
                 <!-- Summary Cards -->
-                <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+                <div class="grid grid-cols-2 lg:grid-cols-6 gap-4 mb-6">
                     <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
                         <div class="flex items-center justify-between">
                             <div>
@@ -302,6 +307,25 @@
                             <div class="w-1.5 h-10 rounded-full bg-amber-500"></div>
                         </div>
                     </div>
+                    <button onclick="bukaTemuanBelumTL()" class="bg-white rounded-2xl p-4 shadow-sm border border-red-200 text-left hover:border-red-400 transition-colors">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <p class="text-xs text-red-700 uppercase tracking-wide font-bold">Temuan Belum TL (Semua)</p>
+                                <p class="text-2xl font-extrabold text-red-600 mt-1" id="stat-temuan-open">-</p>
+                                <p class="text-[10px] text-slate-500 mt-0.5">Total belum selesai, semua tanggal</p>
+                            </div>
+                            <div class="w-1.5 h-10 rounded-full bg-red-500"></div>
+                        </div>
+                    </button>
+                    <button onclick="navigateTo('absensi')" class="bg-white rounded-2xl p-4 shadow-sm border border-sky-200 text-left hover:border-sky-400 transition-colors">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <p class="text-xs text-sky-700 uppercase tracking-wide font-bold">Hadir Hari Ini</p>
+                                <p class="text-2xl font-extrabold text-sky-700 mt-1" id="stat-hadir-today">-</p>
+                            </div>
+                            <div class="w-1.5 h-10 rounded-full bg-sky-500"></div>
+                        </div>
+                    </button>
                 </div>
 
                 <!-- Recent Reports -->
@@ -504,7 +528,7 @@
 
                 <!-- Filter Bar -->
                 <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 mb-4 no-print">
-                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
                         <div>
                             <label class="text-xs font-bold text-slate-600 mb-1 block">Dari Tanggal</label>
                             <input type="date" id="report-date-from" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" onchange="filterReports()">
@@ -525,6 +549,16 @@
                                 <option value="">Semua Status</option>
                                 <option value="aman">Aman</option>
                                 <option value="temuan">Temuan</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="text-xs font-bold text-slate-600 mb-1 block">Tindak Lanjut</label>
+                            <select id="report-tl-filter" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none" onchange="filterReports()">
+                                <option value="">Semua TL</option>
+                                <option value="open">Belum Selesai (Belum + Proses)</option>
+                                <option value="belum">Belum Ditangani</option>
+                                <option value="proses">Sedang Diproses</option>
+                                <option value="selesai">Selesai</option>
                             </select>
                         </div>
                         <div>
@@ -562,6 +596,57 @@
                     <div class="p-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 no-print">
                         <p class="text-sm text-slate-600 font-medium" id="reports-pagination-info">Menampilkan 0 dari 0 laporan</p>
                         <div class="flex gap-1" id="reports-pagination-buttons"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ==================== ABSENSI SHIFT PAGE ==================== -->
+            <div id="page-absensi" class="page-content hidden fade-in">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+                    <div>
+                        <h3 class="text-xl font-extrabold text-slate-900">Absensi Shift Security</h3>
+                        <p class="text-sm text-slate-600 mt-1">Catatan check-in dan check-out petugas beserta bukti lokasi GPS</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <input type="date" id="absensi-date-from" onchange="loadAbsensi()" class="px-3 py-2 border border-slate-300 rounded-xl text-sm font-semibold bg-white">
+                        <span class="text-xs font-bold text-slate-500">s/d</span>
+                        <input type="date" id="absensi-date-to" onchange="loadAbsensi()" class="px-3 py-2 border border-slate-300 rounded-xl text-sm font-semibold bg-white">
+                        <button onclick="loadAbsensi()" class="px-4 py-2 bg-primary hover:opacity-90 text-white rounded-xl text-sm font-bold">Refresh</button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-3 gap-3 mb-4">
+                    <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 text-center">
+                        <p class="text-2xl font-extrabold text-slate-900" id="absensi-stat-hadir">0</p>
+                        <p class="text-[11px] font-bold text-slate-500 uppercase">Hadir (Check-in)</p>
+                    </div>
+                    <div class="bg-white rounded-2xl p-4 shadow-sm border border-emerald-200 text-center">
+                        <p class="text-2xl font-extrabold text-emerald-700" id="absensi-stat-aktif">0</p>
+                        <p class="text-[11px] font-bold text-emerald-700 uppercase">Sedang Bertugas</p>
+                    </div>
+                    <div class="bg-white rounded-2xl p-4 shadow-sm border border-blue-200 text-center">
+                        <p class="text-2xl font-extrabold text-blue-700" id="absensi-stat-selesai">0</p>
+                        <p class="text-[11px] font-bold text-blue-700 uppercase">Selesai (Check-out)</p>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                    <div class="table-responsive">
+                        <table class="w-full">
+                            <thead>
+                                <tr class="bg-slate-50 text-left border-b border-slate-200">
+                                    <th class="px-4 py-3 text-xs font-bold text-slate-600 uppercase">Tanggal</th>
+                                    <th class="px-4 py-3 text-xs font-bold text-slate-600 uppercase">Petugas</th>
+                                    <th class="px-4 py-3 text-xs font-bold text-slate-600 uppercase">Shift &amp; Koridor</th>
+                                    <th class="px-4 py-3 text-xs font-bold text-slate-600 uppercase">Check-in</th>
+                                    <th class="px-4 py-3 text-xs font-bold text-slate-600 uppercase">Check-out</th>
+                                    <th class="px-4 py-3 text-xs font-bold text-slate-600 uppercase">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="absensi-table-body">
+                                <tr><td colspan="6" class="px-4 py-8 text-center text-slate-400">Memuat data absensi...</td></tr>
+                            </tbody>
+                        </table>
                     </div>
                 </div>
             </div>
@@ -604,6 +689,24 @@
                         <p class="text-xs text-red-700 font-bold uppercase">Laporan Temuan</p>
                         <p class="text-3xl font-extrabold text-red-600 mt-2" id="stats-temuan">0</p>
                     </div>
+                </div>
+
+                <!-- Analitik Tren -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 mb-6 no-print">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+                        <div>
+                            <h4 class="font-extrabold text-slate-900">Analitik Tren 6 Bulan Terakhir</h4>
+                            <p class="text-xs text-slate-500">Perbandingan laporan patroli, kondisi aman, dan temuan per bulan</p>
+                        </div>
+                        <div class="flex flex-wrap gap-3 text-[11px] font-bold text-slate-600">
+                            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block"></span>Aman</span>
+                            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-red-500 inline-block"></span>Temuan</span>
+                        </div>
+                    </div>
+                    <div id="stats-trend-chart" class="flex items-end gap-3 h-44 overflow-x-auto pb-2">
+                        <p class="text-slate-400 text-sm mx-auto">Memuat analitik tren...</p>
+                    </div>
+                    <div id="stats-trend-summary" class="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4"></div>
                 </div>
 
                 <!-- Tabel Rekapitulasi Profesional Gabungan Per Petugas -->
@@ -870,7 +973,7 @@
                         <div class="bg-white rounded-2xl shadow-sm border border-slate-200">
                             <div class="p-4 border-b border-slate-100"><h4 class="font-extrabold text-slate-900">Informasi Sistem Production</h4></div>
                             <div class="p-4 space-y-2.5 text-sm">
-                                <div class="flex justify-between py-1.5 border-b border-slate-100"><span class="text-slate-600">Versi Aplikasi</span><span class="font-bold" id="sys-version">4.1.0-prod</span></div>
+                                <div class="flex justify-between py-1.5 border-b border-slate-100"><span class="text-slate-600">Versi Aplikasi</span><span class="font-bold" id="sys-version">4.2.0-prod</span></div>
                                 <div class="flex justify-between py-1.5 border-b border-slate-100"><span class="text-slate-600">Environment</span><span class="font-extrabold text-emerald-700" id="sys-env">PRODUCTION</span></div>
                                 <div class="flex justify-between py-1.5 border-b border-slate-100"><span class="text-slate-600">Database</span><span class="font-bold" id="sys-database">SQLite</span></div>
                                 <div class="flex justify-between py-1.5 border-b border-slate-100"><span class="text-slate-600">Ukuran DB</span><span class="font-bold" id="sys-db-size">-</span></div>

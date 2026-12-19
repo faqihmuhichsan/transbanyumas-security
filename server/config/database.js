@@ -229,6 +229,35 @@ function runSafeMigrations() {
     }
   }
 
+  // Absensi: pastikan tabel ada dan kolom check-out catatan tersedia pada DB lama
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS absensi (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      petugas_nama TEXT,
+      petugas_username TEXT,
+      tanggal TEXT NOT NULL,
+      shift TEXT,
+      koridor TEXT,
+      check_in_at DATETIME,
+      check_in_lat REAL,
+      check_in_lng REAL,
+      check_in_akurasi INTEGER,
+      catatan TEXT,
+      check_out_at DATETIME,
+      check_out_lat REAL,
+      check_out_lng REAL,
+      check_out_akurasi INTEGER,
+      check_out_catatan TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_absensi_user_tanggal ON absensi(user_id, tanggal);
+    CREATE INDEX IF NOT EXISTS idx_absensi_tanggal ON absensi(tanggal);
+  `);
+  const absensiColNames = new Set(db.prepare('PRAGMA table_info(absensi)').all().map(c => c.name));
+  if (!absensiColNames.has('check_out_catatan')) db.exec('ALTER TABLE absensi ADD COLUMN check_out_catatan TEXT');
+
   const auditColNames = new Set(db.prepare('PRAGMA table_info(audit_log)').all().map(c => c.name));
   if (!auditColNames.has('actor_username')) db.exec('ALTER TABLE audit_log ADD COLUMN actor_username TEXT');
   if (!auditColNames.has('actor_nama')) db.exec('ALTER TABLE audit_log ADD COLUMN actor_nama TEXT');

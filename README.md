@@ -1,6 +1,6 @@
 # 🛡️ Security Patrol System - Trans Banyumas
 
-**Versi:** `4.1.0-prod` (rilis final — fitur Laporan Jajaran sudah dihapus)
+**Versi:** `4.2.0-prod` (tambah antrian laporan offline, absensi GPS, tindak lanjut temuan, analitik tren, label versi & install PWA)
 **Live:** https://transbanyumas-security.fly.dev/
 
 ## 🧭 Deskripsi Sistem
@@ -23,7 +23,10 @@ Sistem manajemen patroli keamanan untuk **PT Trans Banyumas** (BRT Trans Banyuma
 - ✅ Checklist item pengecekan per area
 - ✅ Status: Aman / Temuan + Prioritas
 - ✅ Share laporan ke WhatsApp
-- ✅ Riwayat patroli pribadi
+- ✅ Antrian laporan offline (laporan + foto disimpan di HP, kirim otomatis saat online)
+- ✅ Absensi shift check-in / check-out dengan bukti GPS
+- ✅ Status tindak lanjut temuan (belum / proses / selesai) tampil di riwayat & detail
+- ✅ Label versi aplikasi & tombol Install PWA di dashboard
 
 ### 👑 Untuk Super Admin
 - ✅ Dashboard overview (statistik real-time)
@@ -34,6 +37,9 @@ Sistem manajemen patroli keamanan untuk **PT Trans Banyumas** (BRT Trans Banyuma
 - ✅ Audit log (siapa melakukan apa dan kapan)
 - ✅ Reset password user
 - ✅ Aktifkan / Nonaktifkan akun
+- ✅ Daftar absensi shift security (check-in / check-out + GPS)
+- ✅ Filter tindak lanjut temuan & kartu "Temuan Belum TL" di dashboard
+- ✅ Analitik tren 6 bulan (aman vs temuan per bulan, koridor tersibuk, status tindak lanjut)
 
 ### 🔐 Keamanan
 - JWT authentication (token-based)

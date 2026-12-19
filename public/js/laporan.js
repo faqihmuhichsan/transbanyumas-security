@@ -9,6 +9,168 @@ let filterRiwayat = '';
 let cacheLaporan = [];
 let cacheRiwayat = [];
 
+// ============================================================
+// ANTRIAN LAPORAN OFFLINE (IndexedDB)
+// Laporan + foto disimpan di HP saat tidak ada koneksi, lalu dikirim otomatis saat online.
+// ============================================================
+const OFFLINE_DB_NAME = 'tb_offline_queue';
+const OFFLINE_STORE = 'laporan';
+let offlineSyncing = false;
+
+function openOfflineDb() {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') return reject(new Error('Penyimpanan offline tidak tersedia di browser ini.'));
+    const req = indexedDB.open(OFFLINE_DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const d = req.result;
+      if (!d.objectStoreNames.contains(OFFLINE_STORE)) d.createObjectStore(OFFLINE_STORE, { keyPath: 'id', autoIncrement: true });
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error || new Error('Gagal membuka antrian offline.'));
+  });
+}
+
+async function offlineQueueAdd(item) {
+  const db = await openOfflineDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(OFFLINE_STORE, 'readwrite');
+    tx.objectStore(OFFLINE_STORE).add(item);
+    tx.oncomplete = () => { db.close(); resolve(true); };
+    tx.onerror = () => { db.close(); reject(tx.error || new Error('Gagal menyimpan ke antrian offline.')); };
+  });
+}
+
+async function offlineQueueAll() {
+  const db = await openOfflineDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(OFFLINE_STORE, 'readonly');
+    const req = tx.objectStore(OFFLINE_STORE).getAll();
+    req.onsuccess = () => { db.close(); resolve(req.result || []); };
+    req.onerror = () => { db.close(); reject(req.error || new Error('Gagal membaca antrian offline.')); };
+  });
+}
+
+async function offlineQueueDelete(id) {
+  const db = await openOfflineDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(OFFLINE_STORE, 'readwrite');
+    tx.objectStore(OFFLINE_STORE).delete(id);
+    tx.oncomplete = () => { db.close(); resolve(true); };
+    tx.onerror = () => { db.close(); reject(tx.error || new Error('Gagal menghapus antrian offline.')); };
+  });
+}
+
+async function simpanKeAntrian(payload, blobs) {
+  const item = {
+    payload: {
+      ...payload,
+      // Simpan waktu asli dalam format UTC SQLite agar tampil benar sebagai WIB.
+      waktu_patroli: new Date().toISOString().slice(0, 19).replace('T', ' '),
+    },
+    fotos: (blobs || []).map(b => (b instanceof Blob ? b : new Blob([b], { type: 'image/jpeg' }))),
+    koridor: payload.koridor,
+    titik: payload.titik,
+    created_at: Date.now(),
+  };
+  await offlineQueueAdd(item);
+}
+
+async function uploadFotoChunked(blobs, direct = false) {
+  const paths = [];
+  for (let i = 0; i < blobs.length; i += 5) {
+    const fd = new FormData();
+    blobs.slice(i, i + 5).forEach((b, idx) => {
+      const safe = b instanceof Blob ? b : new Blob([b], { type: 'image/jpeg' });
+      fd.append('photos', safe, `patroli_${Date.now()}_${i + idx}.jpg`);
+    });
+    const uploadRes = direct ? await API.upload.photosDirect(fd) : await API.upload.photos(fd);
+    paths.push(...((uploadRes?.data || []).map(f => f.file_path || f.url).filter(Boolean)));
+  }
+  return paths;
+}
+
+async function renderOfflineQueueUI() {
+  let count = 0;
+  try { count = (await offlineQueueAll()).length; } catch { count = 0; }
+  const box = document.getElementById('offlineQueueBox');
+  const countEl = document.getElementById('offlineQueueCount');
+  const btn = document.getElementById('btnSyncOffline');
+  if (countEl) countEl.textContent = count;
+  if (box) box.classList.toggle('hidden', count === 0 && navigator.onLine !== false);
+  if (btn) btn.disabled = offlineSyncing || count === 0;
+  const statusEl = document.getElementById('offlineQueueStatus');
+  if (statusEl) {
+    statusEl.textContent = offlineSyncing
+      ? 'Sedang mengirim laporan ke server...'
+      : (navigator.onLine === false ? 'Koneksi terputus. Laporan baru akan masuk antrian offline.' : (count ? 'Koneksi tersedia. Tekan Sinkronkan untuk mengirim.' : 'Koneksi terhubung.'));
+  }
+  const connBadge = document.getElementById('connectionBadge');
+  if (connBadge) {
+    connBadge.textContent = navigator.onLine === false ? 'OFFLINE' : 'ONLINE';
+    connBadge.className = `text-[10px] font-extrabold px-2 py-0.5 rounded-full ${navigator.onLine === false ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'}`;
+  }
+}
+
+async function syncOfflineQueue(manual = false) {
+  if (offlineSyncing) return;
+  renderOfflineQueueUI();
+  if (navigator.onLine === false) {
+    if (manual) showToast('Masih offline. Sambungkan internet untuk mengirim antrian.', 'warn');
+    return;
+  }
+  let items = [];
+  try { items = await offlineQueueAll(); } catch { return; }
+  if (!items.length) { renderOfflineQueueUI(); return; }
+
+  offlineSyncing = true;
+  renderOfflineQueueUI();
+  let ok = 0;
+  let rejected = 0;
+  for (const item of items) {
+    try {
+      const blobs = item.fotos || [];
+      const paths = blobs.length ? await uploadFotoChunked(blobs, true) : [];
+      await API.laporan.createDirect({ ...item.payload, fotos: paths });
+      await offlineQueueDelete(item.id);
+      ok++;
+    } catch (err) {
+      const status = err && err.status;
+      if (status && [400, 404, 413, 422].includes(status)) {
+        // Data ditolak server (bukan masalah koneksi): buang agar antrian tidak menggantung.
+        await offlineQueueDelete(item.id);
+        rejected++;
+        showToast(`Laporan offline (${item.koridor || '-'}) ditolak server: ${err.message}`, 'err', 6000);
+      } else {
+        // Koneksi putus atau sesi berakhir: hentikan, coba lagi nanti.
+        break;
+      }
+    }
+  }
+  offlineSyncing = false;
+  await renderOfflineQueueUI();
+  if (ok) {
+    showToast(`${ok} laporan offline berhasil dikirim ke server.`, 'ok', 5000);
+    if (typeof window.renderHome === 'function') window.renderHome();
+    if (document.getElementById('riwayatTableBody') && typeof renderRiwayat === 'function') renderRiwayat();
+  } else if (manual && !rejected) {
+    showToast('Sinkronisasi belum berhasil. Periksa koneksi internet lalu coba lagi.', 'warn');
+  }
+}
+
+function resetFormSetelahKirim() {
+  const inTitik = document.getElementById('inTitik');
+  const inCatatan = document.getElementById('inCatatan');
+  window.resetFotoList();
+  if (inTitik) inTitik.value = '';
+  if (inCatatan) inCatatan.value = '';
+  window.selectedItems = new Set(window.getDefaultCek());
+  window.renderCekItems();
+  window.setStatus('aman');
+  window.setKondisi('Baik');
+  if (window.setGPSData) window.setGPSData(null);
+  else window.gpsData = null;
+}
+
 async function kirimLaporan() {
   const inTitik = document.getElementById('inTitik');
   const inCatatan = document.getElementById('inCatatan');
@@ -51,40 +213,64 @@ async function kirimLaporan() {
   const btnKirim = document.getElementById('btnKirim');
   showLoading(btnKirim, 'Menyimpan foto & lokasi...');
 
+  const payloadBase = {
+    koridor: window.koridorAktif,
+    shift: window.shift,
+    jam_shift: window.jamShiftText(window.shift),
+    titik,
+    items_cek: Array.from(window.selectedItems),
+    status: window.statusLaporan,
+    kondisi: window.kondisi,
+    prioritas: window.prioritas,
+    catatan,
+    gps_lat: currentGps.dilewati ? null : currentGps.lat,
+    gps_lng: currentGps.dilewati ? null : currentGps.lng,
+    gps_akurasi: currentGps.dilewati ? null : Math.round(currentGps.akurasi || 0),
+    gps_dilewati: currentGps.dilewati ? 1 : 0,
+  };
+
+  // Tanpa koneksi: simpan ke antrian offline (laporan + foto).
+  const isOffline = (typeof navigator !== 'undefined' && navigator.onLine === false) || window.FORCE_OFFLINE === true;
+  if (isOffline) {
+    try {
+      await simpanKeAntrian({ ...payloadBase, fotos: [] }, blobs);
+      resetFormSetelahKirim();
+      await renderOfflineQueueUI();
+      showToast('Tidak ada koneksi. Laporan disimpan di antrian offline dan dikirim otomatis saat online.', 'warn', 6000);
+      if (typeof window.bukaMenu === 'function') window.bukaMenu('home');
+    } catch (e) {
+      showToast('Gagal menyimpan antrian offline: ' + e.message, 'err', 5000);
+    } finally {
+      hideLoading(btnKirim);
+    }
+    return;
+  }
+
   try {
     // Keep clean copies of local blobs/urls so WhatsApp Photo Share works immediately after save!
     const savedBlobs = blobs.slice();
 
-    // 1. Upload photos to server (or DemoStore base64 handler) if present
+    // 1. Upload photos to server in chunks of 5 (upload limit per request)
     let uploadedPaths = [];
     if (savedBlobs.length > 0) {
-      const formData = new FormData();
-      savedBlobs.forEach((b, idx) => {
-        formData.append('photos', b, `patroli_${Date.now()}_${idx}.jpg`);
-      });
-      const uploadRes = await API.upload.photos(formData);
-      uploadedPaths = (uploadRes?.data || []).map(f => f.file_path || f.url).filter(Boolean);
+      try {
+        uploadedPaths = await uploadFotoChunked(savedBlobs, true);
+      } catch (uploadErr) {
+        if (uploadErr && uploadErr.isNetworkError) throw uploadErr;
+        // Token demo/offline atau server menolak upload: biarkan jalur biasa menangani.
+        const formData = new FormData();
+        savedBlobs.slice(0, 5).forEach((b, idx) => {
+          formData.append('photos', b, `patroli_${Date.now()}_${idx}.jpg`);
+        });
+        const uploadRes = await API.upload.photos(formData);
+        uploadedPaths = (uploadRes?.data || []).map(f => f.file_path || f.url).filter(Boolean);
+      }
     }
 
     // 2. Submit report with GPS
-    const payload = {
-      koridor: window.koridorAktif,
-      shift: window.shift,
-      jam_shift: window.jamShiftText(window.shift),
-      titik,
-      items_cek: Array.from(window.selectedItems),
-      status: window.statusLaporan,
-      kondisi: window.kondisi,
-      prioritas: window.prioritas,
-      catatan,
-      gps_lat: currentGps.dilewati ? null : currentGps.lat,
-      gps_lng: currentGps.dilewati ? null : currentGps.lng,
-      gps_akurasi: currentGps.dilewati ? null : Math.round(currentGps.akurasi || 0),
-      gps_dilewati: currentGps.dilewati ? 1 : 0,
-      fotos: uploadedPaths,
-    };
+    const payload = { ...payloadBase, fotos: uploadedPaths };
 
-    const res = await API.laporan.create(payload);
+    const res = await API.laporan.createDirect(payload);
     const lap = res.data || payload;
     if (!lap.fotos || !lap.fotos.length) {
       lap.fotos = (uploadedPaths.length ? uploadedPaths : localUrls).map(p => ({ file_path: p }));
@@ -125,15 +311,7 @@ async function kirimLaporan() {
     }
 
     // 4. Reset form cleanly & refresh home + integrated riwayat
-    window.resetFotoList();
-    if (inTitik) inTitik.value = '';
-    if (inCatatan) inCatatan.value = '';
-    window.selectedItems = new Set(window.getDefaultCek());
-    window.renderCekItems();
-    window.setStatus('aman');
-    window.setKondisi('Baik');
-    if (window.setGPSData) window.setGPSData(null);
-    else window.gpsData = null;
+    resetFormSetelahKirim();
 
     if (typeof window.renderHome === 'function') window.renderHome();
     if (document.getElementById('riwayatTableBody')) renderRiwayat();
@@ -141,6 +319,20 @@ async function kirimLaporan() {
     document.getElementById('overlaySukses').classList.remove('hidden');
     showToast('Laporan, foto & GPS berhasil disimpan', 'ok');
   } catch (e) {
+    const isNet = e && (e.isNetworkError || e.message === 'Failed to fetch' || e.message === 'Load failed' || (navigator.onLine === false));
+    if (isNet) {
+      try {
+        await simpanKeAntrian({ ...payloadBase, fotos: [] }, blobs);
+        resetFormSetelahKirim();
+        await renderOfflineQueueUI();
+        showToast('Koneksi terputus. Laporan disimpan di antrian offline dan dikirim otomatis saat online.', 'warn', 6000);
+        if (typeof window.bukaMenu === 'function') window.bukaMenu('home');
+        return;
+      } catch (qErr) {
+        showToast('Gagal menyimpan antrian offline: ' + qErr.message, 'err', 5000);
+        return;
+      }
+    }
     showToast('Gagal menyimpan laporan: ' + e.message, 'err', 5000);
   } finally {
     hideLoading(btnKirim);
@@ -440,8 +632,11 @@ async function lihatDetail(id) {
       return `<img onclick="bukaLightboxFoto(${idx}, 'detail')" src="${url}" loading="lazy" class="w-full h-auto object-contain bg-slate-900 rounded-xl border border-slate-200 cursor-pointer hover:opacity-90 shadow-sm">`;
     }).join('');
 
-    const tlHtml = x.tindak_lanjut_catatan
-      ? `<div class="bg-blue-50 border border-blue-200 rounded-xl p-3 mt-3 text-xs"><p class="font-extrabold text-blue-900">TINDAK LANJUT (${escapeHtml((x.tindak_lanjut_status || '').toUpperCase())}):</p><p class="text-slate-700 mt-1">${escapeHtml(x.tindak_lanjut_catatan)}</p>${x.tindak_lanjut_oleh ? `<p class="text-[11px] text-slate-500 mt-1">Oleh: ${escapeHtml(x.tindak_lanjut_oleh)}</p>` : ''}</div>`
+    const tlStatus = x.tindak_lanjut_status || 'belum';
+    const tlLabel = tlStatus === 'selesai' ? 'SELESAI' : tlStatus === 'proses' ? 'SEDANG DIPROSES' : 'BELUM DITINDAKLANJUTI';
+    const tlColor = tlStatus === 'selesai' ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : tlStatus === 'proses' ? 'bg-blue-50 border-blue-200 text-blue-900' : 'bg-amber-50 border-amber-200 text-amber-900';
+    const tlHtml = x.status === 'temuan'
+      ? `<div class="${tlColor} border rounded-xl p-3 mt-3 text-xs"><p class="font-extrabold">STATUS TINDAK LANJUT: ${tlLabel}</p>${x.tindak_lanjut_catatan ? `<p class="text-slate-700 mt-1">${escapeHtml(x.tindak_lanjut_catatan)}</p>` : '<p class="text-slate-600 mt-1">Belum ada catatan tindak lanjut dari pengawas.</p>'}${x.tindak_lanjut_oleh ? `<p class="text-[11px] text-slate-500 mt-1">Oleh: ${escapeHtml(x.tindak_lanjut_oleh)}</p>` : ''}${x.tindak_lanjut_at ? `<p class="text-[11px] text-slate-500">${escapeHtml(tanggalIndo(x.tindak_lanjut_at))} • ${escapeHtml(formatWaktu(x.tindak_lanjut_at))}</p>` : ''}</div>`
       : '';
 
     document.getElementById('isiDetail').innerHTML = `
@@ -728,3 +923,17 @@ window.resetFilterRiwayat = resetFilterRiwayat;
 window.shareRiwayatWA = shareRiwayatWA;
 window.getCacheLaporan = () => cacheLaporan;
 window.cardLaporan = cardLaporan;
+window.syncOfflineQueue = syncOfflineQueue;
+window.renderOfflineQueueUI = renderOfflineQueueUI;
+
+window.addEventListener('online', () => {
+  renderOfflineQueueUI();
+  syncOfflineQueue(false);
+});
+window.addEventListener('offline', () => { renderOfflineQueueUI(); });
+document.addEventListener('DOMContentLoaded', () => {
+  setTimeout(() => {
+    renderOfflineQueueUI();
+    if (navigator.onLine) syncOfflineQueue(false);
+  }, 1200);
+});

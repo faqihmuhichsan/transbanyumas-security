@@ -1,4 +1,4 @@
-const CACHE_NAME = 'security-patrol-v3';
+const CACHE_NAME = 'security-patrol-v4';
 const ASSETS = [
   '/',
   '/dashboard.html',
