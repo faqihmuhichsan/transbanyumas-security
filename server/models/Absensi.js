@@ -8,12 +8,30 @@ function todayWIB() {
   return new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
+function toDate(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const d = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+// Simpan dalam format UTC SQLite seperti CURRENT_TIMESTAMP.
+function toSqliteUtc(d) {
+  return d.toISOString().slice(0, 19).replace('T', ' ');
+}
+
+// Tanggal WIB (YYYY-MM-DD) dari sebuah waktu.
+function tanggalWIB(date = new Date()) {
+  const d = toDate(date) || new Date();
+  return new Date(d.getTime() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
 function roundAcc(n) {
   return n === null || n === undefined || n === '' ? null : Math.round(Number(n));
 }
 
 const Absensi = {
   todayWIB,
+  tanggalWIB,
 
   findById(id) {
     return db.prepare(`
@@ -63,14 +81,16 @@ const Absensi = {
     return { data, total, page: parseInt(page, 10) || 1, limit, totalPages: Math.ceil(total / limit) };
   },
 
-  checkIn(userId, { shift, koridor, gps_lat, gps_lng, gps_akurasi, catatan } = {}) {
+  checkIn(userId, { shift, koridor, gps_lat, gps_lng, gps_akurasi, catatan, waktu } = {}) {
     const u = db.prepare('SELECT nama_lengkap, username FROM users WHERE id = ?').get(userId) || {};
-    const tanggal = todayWIB();
+    // waktu = waktu check-in asli (dipakai untuk absensi offline yang dikirim belakangan).
+    const when = toDate(waktu) || new Date();
+    const tanggal = tanggalWIB(when);
     const result = db.prepare(`
       INSERT INTO absensi (
         user_id, petugas_nama, petugas_username, tanggal, shift, koridor,
         check_in_at, check_in_lat, check_in_lng, check_in_akurasi, catatan
-      ) VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       userId,
       u.nama_lengkap || null,
@@ -78,6 +98,7 @@ const Absensi = {
       tanggal,
       shift || 'Pagi',
       koridor || null,
+      toSqliteUtc(when),
       gps_lat || null,
       gps_lng || null,
       roundAcc(gps_akurasi),
@@ -86,16 +107,18 @@ const Absensi = {
     return this.findById(result.lastInsertRowid);
   },
 
-  checkOut(id, { gps_lat, gps_lng, gps_akurasi, catatan } = {}) {
+  checkOut(id, { gps_lat, gps_lng, gps_akurasi, catatan, waktu } = {}) {
+    const when = toDate(waktu) || new Date();
     db.prepare(`
       UPDATE absensi
-      SET check_out_at = CURRENT_TIMESTAMP,
+      SET check_out_at = ?,
           check_out_lat = ?,
           check_out_lng = ?,
           check_out_akurasi = ?,
           check_out_catatan = ?
       WHERE id = ?
     `).run(
+      toSqliteUtc(when),
       gps_lat || null,
       gps_lng || null,
       roundAcc(gps_akurasi),

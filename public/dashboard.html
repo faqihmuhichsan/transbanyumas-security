@@ -243,8 +243,8 @@
         <!-- Antrian Laporan Offline -->
         <div id="offlineQueueBox" class="hidden mt-5 bg-amber-50 border border-amber-300 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <p class="text-xs font-extrabold text-amber-900 uppercase">Antrian Laporan Offline: <span id="offlineQueueCount">0</span> laporan</p>
-            <p id="offlineQueueStatus" class="text-xs text-amber-800 mt-0.5">Laporan disimpan di perangkat dan dikirim otomatis saat online.</p>
+            <p class="text-xs font-extrabold text-amber-900 uppercase">Antrian Offline: <span id="offlineQueueCount">0</span> data</p>
+            <p id="offlineQueueStatus" class="text-xs text-amber-800 mt-0.5">Laporan & absensi (dengan GPS) disimpan di perangkat dan dikirim otomatis saat online.</p>
           </div>
           <button id="btnSyncOffline" onclick="syncOfflineQueue(true)" class="bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white px-4 py-2.5 rounded-xl text-xs font-extrabold shrink-0">Sinkronkan Sekarang</button>
         </div>
@@ -979,14 +979,14 @@
   </div>
 
   <!-- Scripts -->
-  <script src="js/api.js?v=20261213"></script>
+  <script src="js/api.js?v=20261219"></script>
   <script src="js/auth.js?v=20261213"></script>
-  <script src="js/ui.js?v=20261213"></script>
+  <script src="js/ui.js?v=20261219"></script>
   <script src="js/gps.js?v=20261213"></script>
   <script src="js/camera.js?v=20261213"></script>
-  <script src="js/laporan.js?v=20261213"></script>
+  <script src="js/laporan.js?v=20261219"></script>
   <script src="js/rekap.js?v=20261213"></script>
-  <script src="js/app.js?v=20261213"></script>
+  <script src="js/app.js?v=20261219"></script>
   <script>if('serviceWorker' in navigator){navigator.serviceWorker.register('/service-worker.js').catch(()=>{});}</script>
 <script>if('serviceWorker' in navigator){navigator.serviceWorker.register('/service-worker.js').catch(()=>{});}</script>
 </body>

@@ -1333,10 +1333,12 @@ const API = {
   },
 
   absensi: {
-    getToday() { return API.request('/api/absensi/today'); },
+    getToday(tanggal) { return API.request(`/api/absensi/today${tanggal ? `?tanggal=${encodeURIComponent(tanggal)}` : ''}`); },
     getStatsToday() { return API.request('/api/absensi/stats/today'); },
     checkIn(data) { return API.request('/api/absensi/check-in', { method: 'POST', body: JSON.stringify(data) }); },
+    checkInDirect(data) { return API.request('/api/absensi/check-in', { method: 'POST', body: JSON.stringify(data), noFallback: true }); },
     checkOut(id, data) { return API.request(`/api/absensi/${id}/check-out`, { method: 'PUT', body: JSON.stringify(data || {}) }); },
+    checkOutDirect(id, data) { return API.request(`/api/absensi/${id}/check-out`, { method: 'PUT', body: JSON.stringify(data || {}), noFallback: true }); },
     getAll(params = {}) { return API.get('/api/absensi', params); },
   },
 

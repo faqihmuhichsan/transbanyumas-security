@@ -15,15 +15,18 @@ let cacheRiwayat = [];
 // ============================================================
 const OFFLINE_DB_NAME = 'tb_offline_queue';
 const OFFLINE_STORE = 'laporan';
+const OFFLINE_ABSENSI_STORE = 'absensi';
 let offlineSyncing = false;
 
 function openOfflineDb() {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') return reject(new Error('Penyimpanan offline tidak tersedia di browser ini.'));
-    const req = indexedDB.open(OFFLINE_DB_NAME, 1);
+    // Versi 2: tambah object store absensi (check-in / check-out offline) di samping laporan.
+    const req = indexedDB.open(OFFLINE_DB_NAME, 2);
     req.onupgradeneeded = () => {
       const d = req.result;
       if (!d.objectStoreNames.contains(OFFLINE_STORE)) d.createObjectStore(OFFLINE_STORE, { keyPath: 'id', autoIncrement: true });
+      if (!d.objectStoreNames.contains(OFFLINE_ABSENSI_STORE)) d.createObjectStore(OFFLINE_ABSENSI_STORE, { keyPath: 'id', autoIncrement: true });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error || new Error('Gagal membuka antrian offline.'));
@@ -60,6 +63,36 @@ async function offlineQueueDelete(id) {
   });
 }
 
+async function offlineAbsensiAdd(item) {
+  const db = await openOfflineDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(OFFLINE_ABSENSI_STORE, 'readwrite');
+    tx.objectStore(OFFLINE_ABSENSI_STORE).add(item);
+    tx.oncomplete = () => { db.close(); resolve(true); };
+    tx.onerror = () => { db.close(); reject(tx.error || new Error('Gagal menyimpan absensi ke antrian offline.')); };
+  });
+}
+
+async function offlineAbsensiAll() {
+  const db = await openOfflineDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(OFFLINE_ABSENSI_STORE, 'readonly');
+    const req = tx.objectStore(OFFLINE_ABSENSI_STORE).getAll();
+    req.onsuccess = () => { db.close(); resolve(req.result || []); };
+    req.onerror = () => { db.close(); reject(req.error || new Error('Gagal membaca antrian absensi offline.')); };
+  });
+}
+
+async function offlineAbsensiDelete(id) {
+  const db = await openOfflineDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(OFFLINE_ABSENSI_STORE, 'readwrite');
+    tx.objectStore(OFFLINE_ABSENSI_STORE).delete(id);
+    tx.oncomplete = () => { db.close(); resolve(true); };
+    tx.onerror = () => { db.close(); reject(tx.error || new Error('Gagal menghapus antrian absensi offline.')); };
+  });
+}
+
 async function simpanKeAntrian(payload, blobs) {
   const item = {
     payload: {
@@ -90,19 +123,25 @@ async function uploadFotoChunked(blobs, direct = false) {
 }
 
 async function renderOfflineQueueUI() {
-  let count = 0;
-  try { count = (await offlineQueueAll()).length; } catch { count = 0; }
+  let lapCount = 0;
+  let absCount = 0;
+  try { lapCount = (await offlineQueueAll()).length; } catch { lapCount = 0; }
+  try { absCount = (await offlineAbsensiAll()).length; } catch { absCount = 0; }
+  const count = lapCount + absCount;
   const box = document.getElementById('offlineQueueBox');
   const countEl = document.getElementById('offlineQueueCount');
   const btn = document.getElementById('btnSyncOffline');
   if (countEl) countEl.textContent = count;
   if (box) box.classList.toggle('hidden', count === 0 && navigator.onLine !== false);
   if (btn) btn.disabled = offlineSyncing || count === 0;
+  const parts = [];
+  if (lapCount) parts.push(`${lapCount} laporan`);
+  if (absCount) parts.push(`${absCount} absensi`);
   const statusEl = document.getElementById('offlineQueueStatus');
   if (statusEl) {
     statusEl.textContent = offlineSyncing
-      ? 'Sedang mengirim laporan ke server...'
-      : (navigator.onLine === false ? 'Koneksi terputus. Laporan baru akan masuk antrian offline.' : (count ? 'Koneksi tersedia. Tekan Sinkronkan untuk mengirim.' : 'Koneksi terhubung.'));
+      ? 'Sedang mengirim data offline ke server...'
+      : (navigator.onLine === false ? 'Koneksi terputus. Data baru akan masuk antrian offline.' : (count ? `${parts.join(' + ')} menunggu dikirim. Tekan Sinkronkan Sekarang.` : 'Koneksi terhubung.'));
   }
   const connBadge = document.getElementById('connectionBadge');
   if (connBadge) {
@@ -119,8 +158,12 @@ async function syncOfflineQueue(manual = false) {
     return;
   }
   let items = [];
-  try { items = await offlineQueueAll(); } catch { return; }
-  if (!items.length) { renderOfflineQueueUI(); return; }
+  try { items = await offlineQueueAll(); } catch { items = []; }
+  if (!items.length) {
+    if (typeof window.syncAbsensiQueue === 'function') await window.syncAbsensiQueue(manual);
+    await renderOfflineQueueUI();
+    return;
+  }
 
   offlineSyncing = true;
   renderOfflineQueueUI();
@@ -147,6 +190,7 @@ async function syncOfflineQueue(manual = false) {
     }
   }
   offlineSyncing = false;
+  if (typeof window.syncAbsensiQueue === 'function') await window.syncAbsensiQueue(false);
   await renderOfflineQueueUI();
   if (ok) {
     showToast(`${ok} laporan offline berhasil dikirim ke server.`, 'ok', 5000);
@@ -925,6 +969,9 @@ window.getCacheLaporan = () => cacheLaporan;
 window.cardLaporan = cardLaporan;
 window.syncOfflineQueue = syncOfflineQueue;
 window.renderOfflineQueueUI = renderOfflineQueueUI;
+window.offlineAbsensiAdd = offlineAbsensiAdd;
+window.offlineAbsensiAll = offlineAbsensiAll;
+window.offlineAbsensiDelete = offlineAbsensiDelete;
 
 window.addEventListener('online', () => {
   renderOfflineQueueUI();

@@ -343,11 +343,13 @@ function renderAbsensiUI() {
     return;
   }
 
+  const tertunda = rec._pendingIn || rec._pendingOut ? ' • Menunggu sinkron' : '';
+
   if (!rec.check_out_at) {
     badge.textContent = 'SEDANG BERTUGAS';
     badge.className = 'text-[11px] font-extrabold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800';
     info.textContent = `Check-in ${formatWaktu(rec.check_in_at)} • Shift ${rec.shift || '-'}`;
-    if (detail) detail.textContent = `Lokasi check-in: ${formatKoordinat(rec.check_in_lat, rec.check_in_lng, rec.check_in_akurasi)}`;
+    if (detail) detail.textContent = `Lokasi check-in: ${formatKoordinat(rec.check_in_lat, rec.check_in_lng, rec.check_in_akurasi)}${tertunda}`;
     if (btnIn) btnIn.classList.add('hidden');
     if (btnOut) btnOut.classList.remove('hidden');
     return;
@@ -355,7 +357,7 @@ function renderAbsensiUI() {
 
   badge.textContent = 'SELESAI';
   badge.className = 'text-[11px] font-extrabold px-2.5 py-1 rounded-full bg-blue-100 text-blue-800';
-  info.textContent = `Check-in ${formatWaktu(rec.check_in_at)} → Check-out ${formatWaktu(rec.check_out_at)}`;
+  info.textContent = `Check-in ${formatWaktu(rec.check_in_at)} → Check-out ${formatWaktu(rec.check_out_at)}${tertunda}`;
   if (detail) {
     detail.textContent = `Shift ${rec.shift || '-'} • Check-in: ${formatKoordinat(rec.check_in_lat, rec.check_in_lng, rec.check_in_akurasi)} • Check-out: ${formatKoordinat(rec.check_out_lat, rec.check_out_lng, rec.check_out_akurasi)}`;
   }
@@ -363,13 +365,96 @@ function renderAbsensiUI() {
   if (btnOut) btnOut.classList.add('hidden');
 }
 
+// ============================================================
+// ANTRIAN ABSENSI OFFLINE (IndexedDB store 'absensi')
+// Locator GPS tetap dibaca saat offline, lalu check-in / check-out disimpan di HP
+// dan dikirim otomatis saat koneksi kembali.
+// ============================================================
+const ABSENSI_CACHE_KEY = 'tb_absensi_cache_v1';
+let absensiSyncing = false;
+
+function tanggalWibSekarang() {
+  return new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+function bacaCacheAbsensi() {
+  try {
+    const c = JSON.parse(localStorage.getItem(ABSENSI_CACHE_KEY) || 'null');
+    if (c && c.tanggal === tanggalWibSekarang() && c.data) return c.data;
+  } catch {}
+  return null;
+}
+
+function simpanCacheAbsensi(rec) {
+  try {
+    if (rec && rec.id) {
+      localStorage.setItem(ABSENSI_CACHE_KEY, JSON.stringify({ tanggal: rec.tanggal || tanggalWibSekarang(), data: rec }));
+    } else if (!rec) {
+      localStorage.removeItem(ABSENSI_CACHE_KEY);
+    }
+  } catch {}
+}
+
+async function antrianAbsensiSaya() {
+  if (typeof offlineAbsensiAll !== 'function') return [];
+  try {
+    const items = await offlineAbsensiAll();
+    const uid = API.getUser()?.id;
+    return (items || []).filter(i => !uid || i.user_id === uid).sort((a, b) => a.id - b.id);
+  } catch { return []; }
+}
+
+function gabungAbsensiLokal(serverRec, items) {
+  const today = tanggalWibSekarang();
+  let rec = serverRec ? { ...serverRec } : null;
+  const masuk = items.find(i => i.aksi === 'check-in' && i.tanggal === today);
+  if (masuk) {
+    rec = {
+      id: rec?.id || null,
+      tanggal: today,
+      shift: masuk.payload?.shift,
+      koridor: masuk.payload?.koridor,
+      check_in_at: masuk.waktu,
+      check_in_lat: masuk.payload?.gps_lat,
+      check_in_lng: masuk.payload?.gps_lng,
+      check_in_akurasi: masuk.payload?.gps_akurasi,
+      check_out_at: null,
+      _pendingIn: true,
+    };
+  }
+  const keluar = items.find(i => i.aksi === 'check-out' && i.tanggal === today);
+  if (keluar && rec && !rec.check_out_at) {
+    rec = {
+      ...rec,
+      check_out_at: keluar.waktu,
+      check_out_lat: keluar.payload?.gps_lat,
+      check_out_lng: keluar.payload?.gps_lng,
+      check_out_akurasi: keluar.payload?.gps_akurasi,
+      _pendingOut: true,
+    };
+  }
+  return rec;
+}
+
+async function simpanAntrianAbsensi(item) {
+  const user = API.getUser();
+  const full = { ...item, user_id: user?.id || null, dibuat: Date.now() };
+  await offlineAbsensiAdd(full);
+  return full;
+}
+
 async function renderAbsensiHariIni() {
+  let serverRec = null;
   try {
     const res = await API.absensi.getToday();
-    absensiHariIni = res?.data || null;
+    serverRec = res?.data || null;
+    simpanCacheAbsensi(serverRec);
   } catch {
-    // Biarkan status terakhir tetap tampil saat offline.
+    // Offline: pakai salinan absensi terakhir hari ini yang tersimpan di HP.
+    serverRec = bacaCacheAbsensi();
   }
+  const items = await antrianAbsensiSaya();
+  absensiHariIni = gabungAbsensiLokal(serverRec, items);
   renderAbsensiUI();
 }
 
@@ -386,54 +471,166 @@ async function ambilGpsAbsensi(aksi) {
 }
 
 async function absensiCheckIn(btn) {
-  if (navigator.onLine === false) { showToast('Check-in butuh koneksi internet.', 'warn'); return; }
   const ya = await showConfirm('Check-in Shift Sekarang?', `Simpan kehadiran Shift ${shift} di ${koridorAktif} dengan bukti lokasi GPS?`, 'ok');
   if (!ya) return;
   showLoading(btn, 'Mengambil GPS...');
   try {
     const loc = await ambilGpsAbsensi('Check-in');
     if (!loc) return;
-    const res = await API.absensi.checkIn({
+    const payload = {
       shift,
       koridor: koridorAktif,
       gps_lat: loc.lat,
       gps_lng: loc.lng,
       gps_akurasi: loc.akurasi,
-    });
-    absensiHariIni = res?.data || null;
-    renderAbsensiUI();
-    showToast('Check-in berhasil disimpan.', 'ok');
+    };
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    const simpanOffline = async () => {
+      const tanggal = tanggalWibSekarang();
+      const items = await antrianAbsensiSaya();
+      if (items.some(i => i.aksi === 'check-in' && i.tanggal === tanggal)) {
+        showToast('Check-in hari ini sudah tersimpan di antrian offline.', 'info');
+        return;
+      }
+      await simpanAntrianAbsensi({ aksi: 'check-in', tanggal, waktu: new Date().toISOString(), payload });
+      await renderAbsensiHariIni();
+      if (typeof renderOfflineQueueUI === 'function') renderOfflineQueueUI();
+      showToast('Tidak ada koneksi. Check-in beserta lokasi GPS tersimpan di HP dan dikirim otomatis saat online.', 'warn', 6000);
+    };
+    if (offline) { await simpanOffline(); return; }
+    try {
+      const res = await API.absensi.checkInDirect(payload);
+      absensiHariIni = res?.data || null;
+      simpanCacheAbsensi(absensiHariIni);
+      renderAbsensiUI();
+      showToast('Check-in berhasil disimpan.', 'ok');
+    } catch (err) {
+      if (err && err.isNetworkError) { await simpanOffline(); return; }
+      throw err;
+    }
   } catch (err) {
     showToast(err.message || 'Gagal check-in.', 'err', 5000);
-    renderAbsensiHariIni();
+    await renderAbsensiHariIni();
   } finally {
     hideLoading(btn);
   }
 }
 
 async function absensiCheckOut(btn) {
-  if (navigator.onLine === false) { showToast('Check-out butuh koneksi internet.', 'warn'); return; }
-  if (!absensiHariIni || !absensiHariIni.id) { showToast('Data check-in hari ini belum ditemukan.', 'warn'); return; }
+  if (!absensiHariIni || !absensiHariIni.check_in_at) { showToast('Data check-in hari ini belum ditemukan.', 'warn'); return; }
+  if (absensiHariIni.check_out_at) { showToast('Absensi hari ini sudah check-out.', 'info'); return; }
   const ya = await showConfirm('Check-out Shift Sekarang?', 'Simpan waktu selesai shift beserta bukti lokasi GPS?', 'ok');
   if (!ya) return;
   showLoading(btn, 'Mengambil GPS...');
   try {
     const loc = await ambilGpsAbsensi('Check-out');
     if (!loc) return;
-    const res = await API.absensi.checkOut(absensiHariIni.id, {
-      gps_lat: loc.lat,
-      gps_lng: loc.lng,
-      gps_akurasi: loc.akurasi,
-    });
-    absensiHariIni = res?.data || absensiHariIni;
-    renderAbsensiUI();
-    showToast('Check-out berhasil disimpan.', 'ok');
+    const payload = { gps_lat: loc.lat, gps_lng: loc.lng, gps_akurasi: loc.akurasi };
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    const simpanOffline = async () => {
+      const tanggal = tanggalWibSekarang();
+      const items = await antrianAbsensiSaya();
+      if (items.some(i => i.aksi === 'check-out' && i.tanggal === tanggal)) {
+        showToast('Check-out hari ini sudah tersimpan di antrian offline.', 'info');
+        return;
+      }
+      const pin = items.filter(i => i.aksi === 'check-in' && i.tanggal === tanggal).pop();
+      await simpanAntrianAbsensi({
+        aksi: 'check-out',
+        tanggal,
+        waktu: new Date().toISOString(),
+        payload,
+        server_id: absensiHariIni._pendingIn ? null : (absensiHariIni.id || null),
+        ref_id: pin ? pin.id : null,
+      });
+      await renderAbsensiHariIni();
+      if (typeof renderOfflineQueueUI === 'function') renderOfflineQueueUI();
+      showToast('Tidak ada koneksi. Check-out beserta lokasi GPS tersimpan di HP dan dikirim otomatis saat online.', 'warn', 6000);
+    };
+    if (offline) { await simpanOffline(); return; }
+    try {
+      if (!absensiHariIni.id) {
+        // Check-in masih di antrian offline: simpan berurutan, lalu coba kirim sekarang.
+        await simpanOffline();
+        await syncAbsensiQueue(false);
+        return;
+      }
+      const res = await API.absensi.checkOutDirect(absensiHariIni.id, payload);
+      absensiHariIni = res?.data || absensiHariIni;
+      simpanCacheAbsensi(absensiHariIni);
+      renderAbsensiUI();
+      showToast('Check-out berhasil disimpan.', 'ok');
+    } catch (err) {
+      if (err && err.isNetworkError) { await simpanOffline(); return; }
+      throw err;
+    }
   } catch (err) {
     showToast(err.message || 'Gagal check-out.', 'err', 5000);
-    renderAbsensiHariIni();
+    await renderAbsensiHariIni();
   } finally {
     hideLoading(btn);
   }
+}
+
+async function syncAbsensiQueue(manual = false) {
+  if (absensiSyncing) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    if (manual) showToast('Masih offline. Absensi menunggu koneksi internet.', 'warn');
+    return;
+  }
+  let items = [];
+  try { items = await antrianAbsensiSaya(); } catch { return; }
+  if (!items.length) { await renderAbsensiHariIni(); return; }
+
+  absensiSyncing = true;
+  let ok = 0;
+  let rejected = 0;
+  const mapId = {};
+  try {
+    for (const item of items) {
+      try {
+        if (item.aksi === 'check-in') {
+          const res = await API.absensi.checkInDirect({ ...item.payload, waktu_check_in: item.waktu });
+          if (res?.data?.id) mapId[item.id] = res.data.id;
+          await offlineAbsensiDelete(item.id);
+          ok++;
+        } else if (item.aksi === 'check-out') {
+          let sid = item.server_id || (item.ref_id ? mapId[item.ref_id] : null) || null;
+          if (!sid) {
+            const t = await API.absensi.getToday(item.tanggal);
+            sid = t?.data?.id || null;
+          }
+          if (!sid) {
+            const notFound = new Error('Data check-in belum ada di server.');
+            notFound.status = 404;
+            throw notFound;
+          }
+          await API.absensi.checkOutDirect(sid, { ...item.payload, waktu_check_out: item.waktu });
+          await offlineAbsensiDelete(item.id);
+          ok++;
+        } else {
+          await offlineAbsensiDelete(item.id);
+        }
+      } catch (err) {
+        if (err && err.isNetworkError) break;
+        const status = err && err.status;
+        if (status && [400, 404, 422].includes(status)) {
+          // Ditolak server (misal sudah tercatat): buang agar antrian tidak menggantung.
+          await offlineAbsensiDelete(item.id);
+          rejected++;
+          showToast(`Absensi offline ditolak server: ${err.message}`, 'err', 6000);
+        } else {
+          break;
+        }
+      }
+    }
+  } finally {
+    absensiSyncing = false;
+  }
+  await renderAbsensiHariIni();
+  if (typeof renderOfflineQueueUI === 'function') renderOfflineQueueUI();
+  if (ok) showToast(`${ok} absensi offline berhasil dikirim ke server.`, 'ok', 5000);
+  else if (manual && !rejected) showToast('Sinkronisasi absensi belum berhasil. Periksa koneksi internet lalu coba lagi.', 'warn');
 }
 
 // ============================================================
@@ -743,6 +940,12 @@ window.handleLogout = handleLogout;
 window.absensiCheckIn = absensiCheckIn;
 window.absensiCheckOut = absensiCheckOut;
 window.renderAbsensiHariIni = renderAbsensiHariIni;
+window.syncAbsensiQueue = syncAbsensiQueue;
+
+window.addEventListener('online', () => { syncAbsensiQueue(false); });
+document.addEventListener('DOMContentLoaded', () => {
+  setTimeout(() => { if (navigator.onLine) syncAbsensiQueue(false); }, 1500);
+});
 window.installPwa = installPwa;
 window.APP_VERSION_LABEL = APP_VERSION_LABEL;
 

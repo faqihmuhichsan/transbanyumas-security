@@ -24,7 +24,7 @@ Sistem manajemen patroli keamanan untuk **PT Trans Banyumas** (BRT Trans Banyuma
 - ✅ Status: Aman / Temuan + Prioritas
 - ✅ Share laporan ke WhatsApp
 - ✅ Antrian laporan offline (laporan + foto disimpan di HP, kirim otomatis saat online)
-- ✅ Absensi shift check-in / check-out dengan bukti GPS
+- ✅ Absensi shift check-in / check-out dengan bukti GPS (bisa offline: GPS dibaca di HP, data masuk antrian dan terkirim otomatis saat online)
 - ✅ Status tindak lanjut temuan (belum / proses / selesai) tampil di riwayat & detail
 - ✅ Label versi aplikasi & tombol Install PWA di dashboard
 

@@ -23,6 +23,20 @@ function validateGps(lat, lng) {
   return true;
 }
 
+// Waktu absensi offline: terima waktu asli dari perangkat, tetap dalam batas wajar.
+const MAX_BACKDATE_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_FUTURE_MS = 5 * 60 * 1000;
+
+function parseWaktu(value) {
+  if (value === undefined || value === null || value === '') return { ok: true, value: null };
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return { ok: false };
+  const now = Date.now();
+  if (d.getTime() > now + MAX_FUTURE_MS) return { ok: false };
+  if (d.getTime() < now - MAX_BACKDATE_MS) return { ok: false };
+  return { ok: true, value: d };
+}
+
 /**
  * GET /api/absensi/today
  * Absensi hari ini (WIB) milik user yang login
@@ -61,13 +75,19 @@ router.get('/', requirePermission('view_all_reports'), (req, res) => {
  * POST /api/absensi/check-in
  */
 router.post('/check-in', (req, res) => {
-  const { shift, koridor, gps_lat, gps_lng, gps_akurasi, catatan } = req.body || {};
+  const { shift, koridor, gps_lat, gps_lng, gps_akurasi, catatan, waktu_check_in } = req.body || {};
 
   if (!validateGps(gps_lat, gps_lng)) {
     return res.status(400).json({ success: false, message: 'Koordinat GPS tidak valid.' });
   }
 
-  const today = Absensi.findToday(req.user.id);
+  const cekWaktu = parseWaktu(waktu_check_in);
+  if (!cekWaktu.ok) {
+    return res.status(400).json({ success: false, message: 'Waktu check-in tidak valid.' });
+  }
+  const tanggal = cekWaktu.value ? Absensi.tanggalWIB(cekWaktu.value) : Absensi.todayWIB();
+
+  const today = Absensi.findToday(req.user.id, tanggal);
   if (today) {
     if (!today.check_out_at) {
       return res.status(400).json({ success: false, message: 'Anda sudah check-in hari ini. Lakukan check-out saat shift selesai.' });
@@ -83,6 +103,7 @@ router.post('/check-in', (req, res) => {
     gps_lng: gps_lng || null,
     gps_akurasi: gps_akurasi || null,
     catatan: catatan ? String(catatan).trim().slice(0, 500) : null,
+    waktu: cekWaktu.value,
   });
 
   auditLog({
@@ -117,9 +138,20 @@ router.put('/:id/check-out', (req, res) => {
     return res.status(400).json({ success: false, message: 'Absensi ini sudah check-out.' });
   }
 
-  const { gps_lat, gps_lng, gps_akurasi, catatan } = req.body || {};
+  const { gps_lat, gps_lng, gps_akurasi, catatan, waktu_check_out } = req.body || {};
   if (!validateGps(gps_lat, gps_lng)) {
     return res.status(400).json({ success: false, message: 'Koordinat GPS tidak valid.' });
+  }
+
+  const cekWaktu = parseWaktu(waktu_check_out);
+  if (!cekWaktu.ok) {
+    return res.status(400).json({ success: false, message: 'Waktu check-out tidak valid.' });
+  }
+  if (cekWaktu.value && existing.check_in_at) {
+    const masuk = new Date(String(existing.check_in_at).replace(' ', 'T') + 'Z');
+    if (!Number.isNaN(masuk.getTime()) && cekWaktu.value.getTime() < masuk.getTime()) {
+      return res.status(400).json({ success: false, message: 'Waktu check-out tidak boleh sebelum check-in.' });
+    }
   }
 
   const data = Absensi.checkOut(id, {
@@ -127,6 +159,7 @@ router.put('/:id/check-out', (req, res) => {
     gps_lng: gps_lng || null,
     gps_akurasi: gps_akurasi || null,
     catatan: catatan ? String(catatan).trim().slice(0, 500) : null,
+    waktu: cekWaktu.value,
   });
 
   auditLog({
