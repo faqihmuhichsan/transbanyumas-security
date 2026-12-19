@@ -494,7 +494,7 @@ router.get('/system', requireRole('super_admin'), (_req, res) => {
   res.json({
     success: true,
     data: {
-      version: '4.0.0-prod',
+      version: '4.1.0-prod',
       node_env: process.env.NODE_ENV || 'production',
       database: 'SQLite (WAL Mode)',
       dbSize,

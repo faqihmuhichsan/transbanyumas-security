@@ -1,6 +1,6 @@
 {
   "name": "security-transbanyumas",
-  "version": "1.0.0",
+  "version": "4.1.0",
   "description": "Security Patrol Reporting System for Trans Banyumas",
   "main": "server/server.js",
   "scripts": {

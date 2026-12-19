@@ -1,5 +1,16 @@
 # 🛡️ Security Patrol System - Trans Banyumas
 
+**Versi:** `4.1.0-prod` (rilis final — fitur Laporan Jajaran sudah dihapus)
+**Live:** https://transbanyumas-security.fly.dev/
+
+## 🧭 Deskripsi Sistem
+
+Aplikasi web (PWA) internal untuk mencatat **patroli dan absensi petugas security** PT. Banyumas Raya Transportasi ("Trans Banyumas"). Petugas login dari HP, memilih koridor dan shift, lalu mengirim laporan patroli berisi foto bukti, lokasi GPS, waktu WIB, dan checklist kondisi area (aman atau temuan). Super Admin mengelola akun, role, laporan, rekap bulanan, audit log, backup, dan pengaturan sistem lewat panel admin.
+
+- **Judul situs / PWA:** Security Patrol Trans Banyumas
+- **Judul halaman:** Login Security • PT. Trans Banyumas, Security Patrol • PT. Trans Banyumas, ADMIN PANEL - Security Trans Banyumas
+- **Yang paling disorot:** Form Patroli Security — laporan cepat dengan foto kamera, GPS otomatis, dan checklist area
+
 Sistem manajemen patroli keamanan untuk **PT Trans Banyumas** (BRT Trans Banyumas).
 
 ## 📋 Fitur Utama

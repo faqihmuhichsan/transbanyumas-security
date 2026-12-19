@@ -2640,7 +2640,7 @@ async function loadSettings() {
         ]);
 
         const info = sysRes?.data || {};
-        document.getElementById('sys-version').textContent = info.version || '2.1.0-prod';
+        document.getElementById('sys-version').textContent = info.version || '4.1.0-prod';
         const envEl = document.getElementById('sys-env');
         if (envEl) envEl.textContent = (info.node_env || 'production').toUpperCase();
         document.getElementById('sys-database').textContent = info.database || 'SQLite';

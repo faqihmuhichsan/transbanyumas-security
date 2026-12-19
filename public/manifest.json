@@ -1,6 +1,7 @@
 {
   "name": "Security Patrol Trans Banyumas",
   "short_name": "Security Patrol",
+  "description": "Sistem Patroli & Absensi Security PT. Banyumas Raya Transportasi (Trans Banyumas)",
   "start_url": "/dashboard.html",
   "display": "standalone",
   "background_color": "#0f172a",

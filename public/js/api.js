@@ -622,7 +622,7 @@ const DemoStore = {
       return {
         success: true,
         data: {
-          version: '3.0.0-prod',
+          version: '4.1.0-prod',
           node_env: 'production',
           database: 'LocalStorage Production Sync',
           dbSize: `${Math.round((JSON.stringify(reports).length + JSON.stringify(audits).length) / 1024)} KB`,
