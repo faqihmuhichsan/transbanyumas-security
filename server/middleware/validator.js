@@ -75,14 +75,6 @@ const createLaporanRules = [
   body('titik')
     .optional({ values: 'falsy' })
     .trim(),
-  body('kategori')
-    .optional({ values: 'falsy' })
-    .trim()
-    .isLength({ max: 60 }).withMessage('Kategori maksimal 60 karakter.'),
-  body('judul')
-    .optional({ values: 'falsy' })
-    .trim()
-    .isLength({ max: 200 }).withMessage('Judul maksimal 200 karakter.'),
   body('status')
     .optional()
     .isIn(['aman', 'temuan']).withMessage('Status harus aman atau temuan.'),

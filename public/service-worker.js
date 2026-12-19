@@ -1,11 +1,9 @@
-const CACHE_NAME = 'security-patrol-v2';
+const CACHE_NAME = 'security-patrol-v3';
 const ASSETS = [
   '/',
   '/dashboard.html',
   '/admin.html',
   '/index.html',
-  '/struktur.html',
-  '/laporan-level.html',
   '/manifest.json'
 ];
 

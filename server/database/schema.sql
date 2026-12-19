@@ -29,8 +29,6 @@ CREATE TABLE IF NOT EXISTS laporan (
   user_id INTEGER,
   petugas_nama TEXT,
   petugas_username TEXT,
-  kategori TEXT DEFAULT 'Patroli',
-  judul TEXT,
   koridor TEXT NOT NULL,
   shift TEXT NOT NULL,
   jam_shift TEXT,

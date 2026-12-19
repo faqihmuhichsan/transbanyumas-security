@@ -30,7 +30,7 @@ const Laporan = {
   /**
    * List laporan with filters and pagination
    */
-  findAll({ page = 1, limit = 20, koridor, shift, status, tanggal_mulai, tanggal_selesai, user_id, search, kategori } = {}) {
+  findAll({ page = 1, limit = 20, koridor, shift, status, tanggal_mulai, tanggal_selesai, user_id, search } = {}) {
     const offset = (page - 1) * limit;
     let where = 'WHERE 1=1';
     const params = [];
@@ -47,10 +47,6 @@ const Laporan = {
       where += ' AND l.status = ?';
       params.push(status);
     }
-    if (kategori) {
-      where += ' AND l.kategori = ?';
-      params.push(kategori);
-    }
     if (user_id) {
       where += ' AND l.user_id = ?';
       params.push(user_id);
@@ -64,8 +60,8 @@ const Laporan = {
       params.push(tanggal_selesai);
     }
     if (search) {
-      where += " AND (l.titik LIKE ? OR l.catatan LIKE ? OR COALESCE(l.judul, '') LIKE ? OR COALESCE(l.kategori, '') LIKE ? OR COALESCE(u.nama_lengkap, l.petugas_nama, '') LIKE ? OR COALESCE(u.username, l.petugas_username, '') LIKE ?)";
-      params.push(`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`);
+      where += " AND (l.titik LIKE ? OR l.catatan LIKE ? OR COALESCE(u.nama_lengkap, l.petugas_nama, '') LIKE ? OR COALESCE(u.username, l.petugas_username, '') LIKE ?)";
+      params.push(`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`);
     }
 
     const total = db.prepare(`
@@ -107,11 +103,11 @@ const Laporan = {
   create(data, fotos = []) {
     const insertLaporan = db.prepare(`
       INSERT INTO laporan (
-        user_id, petugas_nama, petugas_username, kategori, judul, koridor, shift, jam_shift,
+        user_id, petugas_nama, petugas_username, koridor, shift, jam_shift,
         titik, items_cek, status, kondisi, prioritas, catatan,
         gps_lat, gps_lng, gps_akurasi, gps_dilewati, waktu_patroli
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))
     `);
 
     const insertFoto = db.prepare(`
@@ -124,12 +120,10 @@ const Laporan = {
         reportData.user_id,
         reportData.petugas_nama || null,
         reportData.petugas_username || null,
-        reportData.kategori || 'Patroli',
-        reportData.judul || null,
-        reportData.koridor || reportData.kategori || 'Umum',
+        reportData.koridor || 'Umum',
         reportData.shift || '-',
         reportData.jam_shift || null,
-        reportData.titik || reportData.judul || reportData.kategori || 'Umum',
+        reportData.titik || 'Umum',
         reportData.items_cek ? (typeof reportData.items_cek === 'string' ? reportData.items_cek : JSON.stringify(reportData.items_cek)) : null,
         reportData.status || 'aman',
         reportData.kondisi || 'Baik',
